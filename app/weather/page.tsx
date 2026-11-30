@@ -1,6 +1,10 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { CloudSun, FlaskConical, Globe, RefreshCw, Send, Wind, MessageSquare } from 'lucide-react'
 
 type CommentItem = {
   id: number
@@ -31,20 +35,23 @@ export default function WeatherPage() {
   const [mode, setMode] = useState<'dummy' | 'open-meteo'>('open-meteo')
   const [data, setData] = useState<WeatherData | null>(null)
   const [message, setMessage] = useState('')
+  const [isRefreshing, setIsRefreshing] = useState(false)
 
-  // 自分のAPI（/api/weather）に city と mode を渡して取得する
   const fetchWeather = async (cityId: string, currentMode: 'dummy' | 'open-meteo') => {
+    setIsRefreshing(true)
     const res = await fetch(`/api/weather?city=${cityId}&mode=${currentMode}`)
     const json = await res.json()
     setData(json)
+    setIsRefreshing(false)
   }
 
   useEffect(() => {
     fetchWeather(selectedCity, mode)
   }, [selectedCity, mode])
 
-  const handlePostComment = async () => {
-    if (!message || !data) return
+  const handlePostComment = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!message.trim() || !data) return
 
     const res = await fetch('/api/weather', {
       method: 'POST',
@@ -60,121 +67,160 @@ export default function WeatherPage() {
       setData({ ...data, comments: result.comments })
       setMessage('')
     } else {
-      // ★エラー原因をポップアップで表示！
       alert('保存エラー: ' + (result.error || '不明なエラー'))
     }
   }
 
   return (
-    <main className="p-8 max-w-md mx-auto">
-      <h1 className="text-2xl font-bold mb-4">都市別お天気＆現地レポート</h1>
+    <main className="p-4 max-w-md mx-auto mt-6 space-y-6">
+      {/* 1. 天気情報メインカード */}
+      <Card>
+        <CardHeader className="pb-4">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-xl flex items-center gap-2">
+              <CloudSun className="h-5 w-5 text-blue-500" />
+              都市別お天気
+            </CardTitle>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              onClick={() => fetchWeather(selectedCity, mode)}
+              disabled={isRefreshing}
+            >
+              <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+            </Button>
+          </div>
+          <CardDescription>
+            外部API連携 ＆ リアルタイム気象データ
+          </CardDescription>
 
-      {/* データ取得元の切り替えスイッチ */}
-      <div className="bg-slate-100 p-2 rounded-lg mb-4 flex gap-2">
-        <button
-          onClick={() => setMode('open-meteo')}
-          className={`flex-1 py-1.5 rounded text-xs font-bold transition ${
-            mode === 'open-meteo'
-              ? 'bg-emerald-600 text-white shadow'
-              : 'text-gray-600 hover:bg-gray-200'
-          }`}
-        >
-          🌐 Open-Meteo (本番API)
-        </button>
-        <button
-          onClick={() => setMode('dummy')}
-          className={`flex-1 py-1.5 rounded text-xs font-bold transition ${
-            mode === 'dummy'
-              ? 'bg-slate-700 text-white shadow'
-              : 'text-gray-600 hover:bg-gray-200'
-          }`}
-        >
-          🧪 自作API (テスト用)
-        </button>
-      </div>
-
-      {/* 都市切り替えボタン */}
-      <div className="flex gap-2 mb-6">
-        {CITY_OPTIONS.map((city) => (
-          <button
-            key={city.id}
-            onClick={() => setSelectedCity(city.id)}
-            className={`flex-1 py-2 rounded text-sm font-bold transition ${
-              selectedCity === city.id
-                ? 'bg-blue-600 text-white'
-                : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-            }`}
-          >
-            {city.label}
-          </button>
-        ))}
-      </div>
-
-      {/* 天気カード */}
-      {!data ? (
-        <p className="p-6 text-gray-500">データを読み込み中...</p>
-      ) : (
-        <>
-          <div className="p-6 border border-gray-300 rounded-lg shadow-sm bg-gray-50 text-black mb-8">
-            <div className="flex justify-between items-center mb-1">
-              <span className="text-xs px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-medium">
-                {data.source}
-              </span>
-              <span className="text-xs text-gray-500">{data.updatedAt}</span>
-            </div>
-
-            <div className="flex justify-between items-center mt-3 mb-2">
-              <span className="text-lg font-bold text-gray-700">{data.city}の天気</span>
-              <span className="text-2xl font-bold">{data.weather}</span>
-            </div>
-
-            <p className="text-4xl font-bold text-blue-600 mb-4">
-              {data.temperature} ℃
-            </p>
-
-            <div className="flex justify-between items-center text-xs text-gray-600 border-t pt-3">
-              <span>風速: {data.windSpeed} km/h</span>
-              <button
-                onClick={() => fetchWeather(selectedCity, mode)}
-                className="text-blue-600 underline hover:text-blue-800"
-              >
-                再取得
-              </button>
-            </div>
+          {/* データ取得元モード切り替え */}
+          <div className="grid grid-cols-2 gap-2 pt-3">
+            <Button
+              type="button"
+              size="sm"
+              variant={mode === 'open-meteo' ? 'default' : 'outline'}
+              onClick={() => setMode('open-meteo')}
+              className="text-xs"
+            >
+              <Globe className="h-3.5 w-3.5 mr-1.5" />
+              本番API
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={mode === 'dummy' ? 'default' : 'outline'}
+              onClick={() => setMode('dummy')}
+              className="text-xs"
+            >
+              <FlaskConical className="h-3.5 w-3.5 mr-1.5" />
+              テスト用API
+            </Button>
           </div>
 
-          {/* 現地レポート投稿エリア */}
-          <div className="mb-8">
-            <h2 className="text-lg font-bold mb-3">現地レポートを投稿</h2>
-            <div className="flex gap-2 mb-4">
-              <input
+          {/* 都市切り替えタブ */}
+          <div className="grid grid-cols-4 gap-1.5 pt-2">
+            {CITY_OPTIONS.map((city) => (
+              <Button
+                key={city.id}
+                type="button"
+                size="sm"
+                variant={selectedCity === city.id ? 'secondary' : 'ghost'}
+                onClick={() => setSelectedCity(city.id)}
+                className={`text-xs font-bold ${
+                  selectedCity === city.id ? 'ring-1 ring-primary/30' : ''
+                }`}
+              >
+                {city.label}
+              </Button>
+            ))}
+          </div>
+        </CardHeader>
+
+        <CardContent>
+          {!data ? (
+            <div className="text-center py-8 text-sm text-muted-foreground">
+              気象データを取得中...
+            </div>
+          ) : (
+            <div className="p-5 rounded-xl border bg-muted/40 space-y-4">
+              <div className="flex justify-between items-center">
+                <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-primary/10 text-primary">
+                  {data.source}
+                </span>
+                <span className="text-xs text-muted-foreground">{data.updatedAt}</span>
+              </div>
+
+              <div className="flex justify-between items-baseline">
+                <div>
+                  <p className="text-sm text-muted-foreground">{data.city}の現在の天気</p>
+                  <p className="text-xl font-bold mt-0.5">{data.weather}</p>
+                </div>
+                <p className="text-4xl font-extrabold tracking-tight text-primary">
+                  {data.temperature}<span className="text-xl font-normal ml-0.5">℃</span>
+                </p>
+              </div>
+
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground border-t pt-3">
+                <Wind className="h-3.5 w-3.5" />
+                <span>風速: {data.windSpeed} km/h</span>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* 2. 現地レポート投稿カード（Supabase DB連携） */}
+      {data && (
+        <Card>
+          <CardHeader className="pb-4">
+            <CardTitle className="text-lg flex items-center gap-2">
+              <MessageSquare className="h-4 w-4 text-emerald-600" />
+              現地レポート（Supabase保存）
+            </CardTitle>
+            <CardDescription>
+              今の空模様や体感をリアルタイムに共有できます
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent className="space-y-4">
+            <form onSubmit={handlePostComment} className="flex gap-2">
+              <Input
                 type="text"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder={`${data.city}の今の様子は？`}
-                className="flex-1 border border-gray-400 rounded px-3 py-2 text-sm text-black bg-white"
               />
-              <button
-                onClick={handlePostComment}
-                className="bg-green-600 text-white text-sm px-4 py-2 rounded hover:bg-green-700 font-bold"
-              >
-                送信
-              </button>
-            </div>
+              <Button type="submit" size="icon" className="shrink-0">
+                <Send className="h-4 w-4" />
+              </Button>
+            </form>
 
-            <ul className="space-y-2">
-              {data.comments.map((item) => (
-                <li key={item.id} className="p-3 border border-gray-200 rounded bg-white text-black text-sm">
-                  <div className="flex justify-between text-xs text-gray-500 mb-1">
-                    <span className="font-bold text-blue-600">[{item.city}]</span>
-                    <span>{item.time}</span>
-                  </div>
-                  <p>{item.message}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </>
+            {data.comments.length === 0 ? (
+              <p className="text-center py-6 text-xs text-muted-foreground border border-dashed rounded-lg">
+                まだレポートはありません。最初の投稿をしてみましょう！
+              </p>
+            ) : (
+              <ul className="space-y-2.5">
+                {data.comments.map((item) => (
+                  <li
+                    key={item.id}
+                    className="p-3 rounded-lg border bg-card text-sm space-y-1"
+                  >
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="font-semibold text-primary">
+                        {item.city}
+                      </span>
+                      <span className="text-muted-foreground">{item.time}</span>
+                    </div>
+                    <p className="text-foreground leading-relaxed">{item.message}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
       )}
     </main>
   )
