@@ -1,69 +1,100 @@
-import Image from "next/image";
+'use client'
+
+import Link from 'next/link'
+import { useState, useEffect } from 'react'
+// ★作った部品（コンポーネント）を読み込む！
+import TodoItem from '../components/TodoItem'
+
+type Todo = {
+  text: string
+  done: boolean
+}
 
 export default function Home() {
+  const [text, setText] = useState('')
+  const [list, setList] = useState<Todo[]>([])
+  const [isLoaded, setIsLoaded] = useState(false)
+
+  // 1. 読み込み
+  useEffect(() => {
+    const saved = localStorage.getItem('my-todo-list-v2')
+    if (saved) setList(JSON.parse(saved))
+    setIsLoaded(true)
+  }, [])
+
+  // 2. 自動保存
+  useEffect(() => {
+    if (isLoaded) {
+      localStorage.setItem('my-todo-list-v2', JSON.stringify(list))
+    }
+  }, [list, isLoaded])
+
+  // 追加
+  const handleAdd = () => {
+    if (text === '') return
+    setList([...list, { text, done: false }])
+    setText('')
+  }
+
+  // 完了切り替え
+  const handleToggle = (targetIndex: number) => {
+    setList(list.map((item, i) => (i === targetIndex ? { ...item, done: !item.done } : item)))
+  }
+
+  // 編集保存
+  const handleSaveEdit = (targetIndex: number, newText: string) => {
+    setList(list.map((item, i) => (i === targetIndex ? { ...item, text: newText } : item)))
+  }
+
+  // 削除
+  const handleDelete = (targetIndex: number) => {
+    setList(list.filter((_, i) => i !== targetIndex))
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <main className="p-8 max-w-md mx-auto">
+      <h1 className="text-2xl font-bold mb-6">本格ToDoアプリ（部品分割版）</h1>
+
+      {/* 新規追加フォーム */}
+      <div className="flex gap-2 mb-6">
+        <input
+          type="text"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="やることを入力..."
+          className="flex-1 border border-gray-400 rounded px-3 py-2 text-black bg-white"
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
-  );
+        <button
+          onClick={handleAdd}
+          className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
+        >
+          追加
+        </button>
+      </div>
+
+      {/* ★切り出した <TodoItem /> 部品を並べるだけで完成！ */}
+      <ul className="space-y-2">
+        {list.map((item, index) => (
+          <TodoItem
+            key={index}
+            text={item.text}
+            done={item.done}
+            onToggle={() => handleToggle(index)}
+            onDelete={() => handleDelete(index)}
+            onSaveEdit={(newText) => handleSaveEdit(index, newText)}
+          />
+        ))}
+      </ul>
+
+      {/* ページ移動リンク */}
+      <div className="mt-8 pt-4 border-t border-gray-200 flex justify-center gap-6">
+        <Link href="/about" className="text-blue-500 underline hover:text-blue-700 text-sm">
+          このアプリについて
+        </Link>
+        <Link href="/weather" className="text-blue-500 underline hover:text-blue-700 text-sm">
+          都市別お天気（API）
+        </Link>
+      </div>
+    </main>
+  )
 }
