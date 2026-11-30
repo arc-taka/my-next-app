@@ -1,16 +1,11 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import './globals.css'
-import { Geist } from "next/font/google";
-import { cn } from "@/lib/utils";
+import { CheckSquare, CloudSun, Info, Layers } from 'lucide-react'
 
-const geist = Geist({subsets:['latin'],variable:'--font-sans'});
-
-
-// ブラウザのタブに表示されるタイトルと説明文（SEO設定）
 export const metadata: Metadata = {
-  title: 'My Next.js App | ToDo & お天気',
-  description: 'Next.js と React で作成した学習用Webアプリ',
+  title: 'MyApp | クラウド同期 ToDo & リアルタイムお天気',
+  description: 'Next.js 16 + Supabase + shadcn/ui で構築したフルスタックWebアプリケーション',
 }
 
 export default function RootLayout({
@@ -19,37 +14,55 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="ja" className={cn("font-sans", geist.variable)}>
-      <body className="min-h-screen flex flex-col">
-        {/* ★全ページ共通のヘッダー */}
-        <header className="bg-slate-800 text-white shadow">
-          <nav className="max-w-md mx-auto px-4 py-3 flex justify-between items-center">
-            <Link href="/" className="font-bold text-lg hover:text-blue-300 transition">
-              MyApp
+    <html lang="ja">
+      <body className="min-h-screen flex flex-col bg-muted/20 text-foreground antialiased">
+        {/* ★全ページ共通ヘッダー（ガラス風の半透明固定バー） */}
+        <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur">
+          <nav className="max-w-md mx-auto px-4 h-14 flex justify-between items-center">
+            <Link
+              href="/"
+              className="font-bold text-base flex items-center gap-2 text-foreground hover:opacity-80 transition"
+            >
+              <div className="bg-primary text-primary-foreground p-1.5 rounded-md">
+                <Layers className="h-4 w-4" />
+              </div>
+              <span>MyApp</span>
             </Link>
 
-            <div className="flex gap-4 text-sm">
-              <Link href="/" className="hover:text-blue-300 transition">
-                ToDo
+            <div className="flex items-center gap-1 sm:gap-2 text-xs font-medium">
+              <Link
+                href="/"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition"
+              >
+                <CheckSquare className="h-3.5 w-3.5" />
+                <span>ToDo</span>
               </Link>
-              <Link href="/weather" className="hover:text-blue-300 transition">
-                お天気
+              <Link
+                href="/weather"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition"
+              >
+                <CloudSun className="h-3.5 w-3.5" />
+                <span>お天気</span>
               </Link>
-              <Link href="/about" className="hover:text-blue-300 transition">
-                About
+              <Link
+                href="/about"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition"
+              >
+                <Info className="h-3.5 w-3.5" />
+                <span>About</span>
               </Link>
             </div>
           </nav>
         </header>
 
-        {/* ★ここに各ページ（page.tsx）の中身が差し込まれる */}
+        {/* 各ページ本体 */}
         <div className="flex-1">
           {children}
         </div>
 
-        {/* ★全ページ共通のフッター */}
-        <footer className="text-center text-xs text-gray-400 py-6 border-t border-gray-200 mt-12">
-          © 2026 My Next.js App
+        {/* ★全ページ共通フッター */}
+        <footer className="text-center text-xs text-muted-foreground py-6 border-t bg-background mt-12">
+          Built with Next.js 16, Supabase &amp; shadcn/ui
         </footer>
       </body>
     </html>
