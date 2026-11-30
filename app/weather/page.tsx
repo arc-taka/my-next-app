@@ -59,6 +59,9 @@ export default function WeatherPage() {
     if (result.success) {
       setData({ ...data, comments: result.comments })
       setMessage('')
+    } else {
+      // ★エラー原因をポップアップで表示！
+      alert('保存エラー: ' + (result.error || '不明なエラー'))
     }
   }
 
