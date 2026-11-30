@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import axios from 'axios'
 
-const CITIES: Record<string, { city: string; weather: string; temperature: number; windSpeed: number; areaCode: string }> = {
-  tokyo: { city: '東京', weather: '晴れ ☀️', temperature: 16.5, windSpeed: 3.2, areaCode: '130000' },
-  osaka: { city: '大阪', weather: '曇り ☁️', temperature: 18.0, windSpeed: 2.5, areaCode: '270000' },
-  sapporo: { city: '札幌', weather: '雪 ⛄', temperature: -1.5, windSpeed: 6.8, areaCode: '016000' },
-  fukuoka: { city: '福岡', weather: '雨 ☔', temperature: 14.2, windSpeed: 4.1, areaCode: '400000' },
+const CITIES: Record<string, { city: string; enName: string; weather: string; temperature: number; windSpeed: number }> = {
+  tokyo: { city: '東京', enName: 'Tokyo', weather: '晴れ ☀️', temperature: 16.5, windSpeed: 3.2 },
+  osaka: { city: '大阪', enName: 'Osaka', weather: '曇り ☁️', temperature: 18.0, windSpeed: 2.5 },
+  sapporo: { city: '札幌', enName: 'Sapporo', weather: '雪 ⛄', temperature: -1.5, windSpeed: 6.8 },
+  fukuoka: { city: '福岡', enName: 'Fukuoka', weather: '雨 ☔', temperature: 14.2, windSpeed: 4.1 },
 }
 
 let comments: { id: number; city: string; message: string; time: string }[] = [
@@ -20,26 +20,32 @@ export async function GET(request: NextRequest) {
 
   if (mode === 'open-meteo') {
     try {
-      // ★ + で確実にURLを組み立てる（バッククォート崩れ防止）
-      // ★new URL() を使うことでパスが絶対に崩れないようにする
-      const apiUrl = new URL('/bosai/forecast/data/forecast/' + selected.areaCode + '.json', 'https://jma.go.jp')
+      // ★世界中のどこからでも通る wttr.in の日本語JSON API（format=j1&lang=ja）
+      const apiUrl = new URL('/' + selected.enName, 'https://wttr.in')
+      apiUrl.searchParams.set('format', 'j1')
+      apiUrl.searchParams.set('lang', 'ja')
+
       const response = await axios.get(apiUrl.toString(), {
-        timeout: 5000,
+        timeout: 8000,
         headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; NextApp/1.0)',
+          'User-Agent': 'curl/8.0.0',
         },
       })
-      const json = response.data
-      const firstSeries = Array.isArray(json) ? json.at(0) : null
-      const jmaWeatherText = firstSeries?.timeSeries?.at(0)?.areas?.at(0)?.weathers?.at(0) || '予報取得完了'
+
+      const current = response.data?.current_condition?.at(0)
+      if (!current) throw new Error('データ形式エラー')
+
+      const jaDesc = current.lang_ja?.at(0)?.value || current.weatherDesc?.at(0)?.value || '取得完了'
+      const tempC = Number(current.temp_C)
+      const windKmph = Number(current.windspeedKmph)
 
       return NextResponse.json({
         city: selected.city,
-        weather: jmaWeatherText,
-        temperature: selected.temperature,
-        windSpeed: selected.windSpeed,
+        weather: jaDesc,
+        temperature: tempC,
+        windSpeed: windKmph,
         updatedAt: new Date().toLocaleTimeString('ja-JP', { timeZone: 'Asia/Tokyo' }),
-        source: '気象庁公式API（axios経由）',
+        source: 'wttr.in 本番API（リアルタイム）',
         comments,
       })
     } catch (err: unknown) {
