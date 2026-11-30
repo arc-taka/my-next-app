@@ -21,16 +21,17 @@ export async function GET(request: NextRequest) {
   if (mode === 'open-meteo') {
     try {
       // ★ + で確実にURLを組み立てる（バッククォート崩れ防止）
-      const url = 'https://jma.go.jp' + selected.areaCode + '.json'
-      const response = await axios.get(url, {
+      // ★new URL() を使うことでパスが絶対に崩れないようにする
+      const apiUrl = new URL('/bosai/forecast/data/forecast/' + selected.areaCode + '.json', 'https://jma.go.jp')
+      const response = await axios.get(apiUrl.toString(), {
         timeout: 5000,
         headers: {
           'User-Agent': 'Mozilla/5.0 (compatible; NextApp/1.0)',
         },
       })
       const json = response.data
-      // ★気象庁のJSON配列から今日の天気を取り出す
-      const jmaWeatherText = json[0]?.timeSeries[0]?.areas[0]?.weathers[0] || '予報取得完了'
+      const firstSeries = Array.isArray(json) ? json.at(0) : null
+      const jmaWeatherText = firstSeries?.timeSeries?.at(0)?.areas?.at(0)?.weathers?.at(0) || '予報取得完了'
 
       return NextResponse.json({
         city: selected.city,
