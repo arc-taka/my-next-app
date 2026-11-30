@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { useState, useEffect } from 'react'
 
 type CommentItem = {
@@ -16,79 +15,28 @@ type WeatherData = {
   temperature: number
   windSpeed: number
   updatedAt: string
-  source: string // ★どこから取得したか表示する用
+  source: string
+  comments: CommentItem[]
 }
 
-// 都市ごとの緯度・経度を追加（Open-Meteo用）
 const CITY_OPTIONS = [
-  { id: 'tokyo', label: '東京', lat: 35.68, lon: 139.76 },
-  { id: 'osaka', label: '大阪', lat: 34.69, lon: 135.50 },
-  { id: 'sapporo', label: '札幌', lat: 43.06, lon: 141.35 },
-  { id: 'fukuoka', label: '福岡', lat: 33.59, lon: 130.40 },
+  { id: 'tokyo', label: '東京' },
+  { id: 'osaka', label: '大阪' },
+  { id: 'sapporo', label: '札幌' },
+  { id: 'fukuoka', label: '福岡' },
 ]
-
-// Open-Meteoの天気コードを日本語に変換する関数
-function getWeatherLabel(code: number): string {
-  if (code === 0) return '快晴 ☀️'
-  if (code <= 3) return '晴れ・曇り ⛅'
-  if (code <= 48) return '霧 🌫️'
-  if (code <= 67) return '雨 ☔'
-  if (code <= 77) return '雪 ⛄'
-  if (code <= 82) return 'にわか雨 🌦️'
-  return '雷雨・荒天 ⛈️'
-}
 
 export default function WeatherPage() {
   const [selectedCity, setSelectedCity] = useState('tokyo')
-  // ★データ取得元の切り替えスイッチ（'dummy' | 'open-meteo'）
-  // 初期表示を 'dummy' に変更（本番公開後や自宅回線では 'open-meteo' に切り替え可能）
-  const [mode, setMode] = useState<'dummy' | 'open-meteo'>('dummy')
-
+  const [mode, setMode] = useState<'dummy' | 'open-meteo'>('open-meteo')
   const [data, setData] = useState<WeatherData | null>(null)
-  const [comments, setComments] = useState<CommentItem[]>([])
   const [message, setMessage] = useState('')
-  const [errorMsg, setErrorMsg] = useState('')
 
+  // 自分のAPI（/api/weather）に city と mode を渡して取得する
   const fetchWeather = async (cityId: string, currentMode: 'dummy' | 'open-meteo') => {
-    setErrorMsg('')
-    const cityInfo = CITY_OPTIONS.find((c) => c.id === cityId) || CITY_OPTIONS[0]
-
-    // 1. まず自作APIからコメント一覧（とダミー天気）を取得
-    const localRes = await fetch(`/api/weather?city=${cityId}`)
-    const localJson = await localRes.json()
-    setComments(localJson.comments || [])
-
-    // 2. モードに応じて天気データの取得先を切り替え
-    if (currentMode === 'dummy') {
-      setData({
-        city: localJson.city,
-        weather: localJson.weather,
-        temperature: localJson.temperature,
-        windSpeed: localJson.windSpeed,
-        updatedAt: localJson.updatedAt,
-        source: '自作API（ダミーデータ）',
-      })
-    } else {
-      try {
-        // ★ブラウザから直接 Open-Meteo API を呼び出す！
-        const url = `https://open-meteo.com{cityInfo.lat}&longitude=${cityInfo.lon}&current=temperature_2m,wind_speed_10m,weather_code`
-        const res = await fetch(url)
-        if (!res.ok) throw new Error('通信エラー')
-        const json = await res.json()
-
-        setData({
-          city: cityInfo.label,
-          weather: getWeatherLabel(json.current.weather_code),
-          temperature: json.current.temperature_2m,
-          windSpeed: json.current.wind_speed_10m,
-          updatedAt: new Date().toLocaleTimeString('ja-JP'),
-          source: 'Open-Meteo（リアルタイムAPI）',
-        })
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : '通信エラー'
-        setErrorMsg(`Open-Meteo取得エラー: ${msg}`)
-      }
-    }
+    const res = await fetch(`/api/weather?city=${cityId}&mode=${currentMode}`)
+    const json = await res.json()
+    setData(json)
   }
 
   useEffect(() => {
@@ -109,7 +57,7 @@ export default function WeatherPage() {
 
     const result = await res.json()
     if (result.success) {
-      setComments(result.comments)
+      setData({ ...data, comments: result.comments })
       setMessage('')
     }
   }
@@ -118,7 +66,7 @@ export default function WeatherPage() {
     <main className="p-8 max-w-md mx-auto">
       <h1 className="text-2xl font-bold mb-4">都市別お天気＆現地レポート</h1>
 
-      {/* ★データ取得元の切り替えスイッチ */}
+      {/* データ取得元の切り替えスイッチ */}
       <div className="bg-slate-100 p-2 rounded-lg mb-4 flex gap-2">
         <button
           onClick={() => setMode('open-meteo')}
@@ -141,12 +89,6 @@ export default function WeatherPage() {
           🧪 自作API (テスト用)
         </button>
       </div>
-
-      {errorMsg && (
-        <p className="text-xs text-amber-700 bg-amber-50 border border-amber-300 p-2 rounded mb-4">
-          {errorMsg}
-        </p>
-      )}
 
       {/* 都市切り替えボタン */}
       <div className="flex gap-2 mb-6">
@@ -218,7 +160,7 @@ export default function WeatherPage() {
             </div>
 
             <ul className="space-y-2">
-              {comments.map((item) => (
+              {data.comments.map((item) => (
                 <li key={item.id} className="p-3 border border-gray-200 rounded bg-white text-black text-sm">
                   <div className="flex justify-between text-xs text-gray-500 mb-1">
                     <span className="font-bold text-blue-600">[{item.city}]</span>
