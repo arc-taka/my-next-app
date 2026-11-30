@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
     try {
       const url = `https://open-meteo.com{selected.lat}&longitude=${selected.lon}&current=temperature_2m,wind_speed_10m,weather_code`
       const res = await fetch(url, { cache: 'no-store' })
-      if (!res.ok) throw new Error('APIエラー')
+      if (!res.ok) throw new Error(`HTTPステータス ${res.status}`)
       const json = await res.json()
 
       return NextResponse.json({
@@ -44,12 +44,13 @@ export async function GET(request: NextRequest) {
         source: 'Open-Meteo（Vercelサーバー経由）',
         comments,
       })
-    } catch {
-      // ローカルPC（オフライン制限環境）で失敗したときはダミーデータで返す
+    } catch (err) {
+      const errorDetail = err instanceof Error ? err.message : String(err)
+      // 本当のエラー理由をバッジに表示する
       return NextResponse.json({
         ...selected,
-        updatedAt: new Date().toLocaleTimeString('ja-JP'),
-        source: 'テスト用ダミー（ローカル制限中）',
+        updatedAt: new Date().toLocaleTimeString('ja-JP', { timeZone: 'Asia/Tokyo' }),
+        source: `失敗理由: ${errorDetail}`,
         comments,
       })
     }
