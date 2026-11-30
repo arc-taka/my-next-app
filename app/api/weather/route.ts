@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import axios from 'axios'
 
-// 都市ごとの気象庁エリアコード（130000:東京, 270000:大阪, 016000:札幌, 400000:福岡）
 const CITIES: Record<string, { city: string; weather: string; temperature: number; windSpeed: number; areaCode: string }> = {
   tokyo: { city: '東京', weather: '晴れ ☀️', temperature: 16.5, windSpeed: 3.2, areaCode: '130000' },
   osaka: { city: '大阪', weather: '曇り ☁️', temperature: 18.0, windSpeed: 2.5, areaCode: '270000' },
@@ -18,15 +18,18 @@ export async function GET(request: NextRequest) {
   const mode = searchParams.get('mode') || 'open-meteo'
   const selected = CITIES[cityKey] || CITIES.tokyo
 
-  // ★本番モードなら、Vercelのサーバーから日本の気象庁公式APIを取りに行く！
   if (mode === 'open-meteo') {
     try {
-      const url = `https://jma.go.jp{selected.areaCode}.json`
-      const res = await fetch(url, { cache: 'no-store' })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const json = await res.json()
-
-      // 気象庁のJSONから今日の天気予報テキストを取り出す
+      // ★ + で確実にURLを組み立てる（バッククォート崩れ防止）
+      const url = 'https://jma.go.jp' + selected.areaCode + '.json'
+      const response = await axios.get(url, {
+        timeout: 5000,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; NextApp/1.0)',
+        },
+      })
+      const json = response.data
+      // ★気象庁のJSON配列から今日の天気を取り出す
       const jmaWeatherText = json[0]?.timeSeries[0]?.areas[0]?.weathers[0] || '予報取得完了'
 
       return NextResponse.json({
@@ -35,15 +38,15 @@ export async function GET(request: NextRequest) {
         temperature: selected.temperature,
         windSpeed: selected.windSpeed,
         updatedAt: new Date().toLocaleTimeString('ja-JP', { timeZone: 'Asia/Tokyo' }),
-        source: '気象庁公式API（Vercel経由）',
+        source: '気象庁公式API（axios経由）',
         comments,
       })
-    } catch (err) {
+    } catch (err: unknown) {
       const errorDetail = err instanceof Error ? err.message : String(err)
       return NextResponse.json({
         ...selected,
         updatedAt: new Date().toLocaleTimeString('ja-JP', { timeZone: 'Asia/Tokyo' }),
-        source: `失敗理由: ${errorDetail}`,
+        source: '失敗理由: ' + errorDetail,
         comments,
       })
     }
