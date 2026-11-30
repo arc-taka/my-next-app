@@ -3,12 +3,16 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../../lib/supabase'
+// ★shadcn/ui からプロ品質の部品を読み込む！
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 
 export default function LoginPage() {
   const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [isSignUp, setIsSignUp] = useState(false) // ログインか新規登録かの切り替え
+  const [isSignUp, setIsSignUp] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -18,7 +22,6 @@ export default function LoginPage() {
     setLoading(true)
 
     if (isSignUp) {
-      // ★新規登録処理
       const { error } = await supabase.auth.signUp({ email, password })
       if (error) {
         setErrorMsg('登録エラー: ' + error.message)
@@ -27,7 +30,6 @@ export default function LoginPage() {
         router.push('/')
       }
     } else {
-      // ★ログイン処理
       const { error } = await supabase.auth.signInWithPassword({ email, password })
       if (error) {
         setErrorMsg('ログインエラー: ' + error.message)
@@ -39,63 +41,72 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="p-8 max-w-sm mx-auto mt-10 border border-gray-300 rounded-lg shadow-sm">
-      <h1 className="text-2xl font-bold mb-6 text-center">
-        {isSignUp ? '新規アカウント登録' : 'ログイン'}
-      </h1>
+    <main className="p-4 max-w-sm mx-auto mt-12">
+      {/* ★shadcn/ui の Card コンポーネント */}
+      <Card>
+        <CardHeader className="text-center">
+          <CardTitle className="text-2xl">
+            {isSignUp ? '新規アカウント登録' : 'ログイン'}
+          </CardTitle>
+          <CardDescription>
+            {isSignUp
+              ? 'メールアドレスとパスワードを入力して始めましょう'
+              : '登録済みのアカウントでログインしてください'}
+          </CardDescription>
+        </CardHeader>
 
-      {errorMsg && (
-        <p className="text-xs text-red-600 bg-red-50 border border-red-300 p-2 rounded mb-4">
-          {errorMsg}
-        </p>
-      )}
+        <CardContent>
+          {errorMsg && (
+            <p className="text-xs text-red-600 bg-red-50 border border-red-200 p-3 rounded-md mb-4">
+              {errorMsg}
+            </p>
+          )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label className="block text-xs text-gray-600 mb-1">メールアドレス</label>
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="example@email.com"
-            className="w-full border border-gray-400 rounded px-3 py-2 text-sm text-black bg-white"
-          />
-        </div>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-gray-700">メールアドレス</label>
+              {/* ★shadcn/ui の Input コンポーネント */}
+              <Input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="example@email.com"
+              />
+            </div>
 
-        <div>
-          <label className="block text-xs text-gray-600 mb-1">パスワード（6文字以上）</label>
-          <input
-            type="password"
-            required
-            minLength={6}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••"
-            className="w-full border border-gray-400 rounded px-3 py-2 text-sm text-black bg-white"
-          />
-        </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-gray-700">パスワード（6文字以上）</label>
+              <Input
+                type="password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••"
+              />
+            </div>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full bg-blue-600 text-white py-2 rounded font-bold hover:bg-blue-700 disabled:opacity-50"
-        >
-          {loading ? '処理中...' : isSignUp ? '登録して始める' : 'ログイン'}
-        </button>
-      </form>
+            {/* ★shadcn/ui の Button コンポーネント */}
+            <Button type="submit" disabled={loading} className="w-full">
+              {loading ? '処理中...' : isSignUp ? '登録して始める' : 'ログイン'}
+            </Button>
+          </form>
+        </CardContent>
 
-      <div className="mt-6 text-center">
-        <button
-          onClick={() => {
-            setIsSignUp(!isSignUp)
-            setErrorMsg('')
-          }}
-          className="text-xs text-blue-600 underline hover:text-blue-800"
-        >
-          {isSignUp ? 'すでにアカウントをお持ちの方（ログイン）' : '初めての方はこちら（新規登録）'}
-        </button>
-      </div>
+        <CardFooter className="justify-center">
+          <Button
+            variant="link"
+            size="sm"
+            onClick={() => {
+              setIsSignUp(!isSignUp)
+              setErrorMsg('')
+            }}
+          >
+            {isSignUp ? 'すでにアカウントをお持ちの方（ログイン）' : '初めての方はこちら（新規登録）'}
+          </Button>
+        </CardFooter>
+      </Card>
     </main>
   )
 }

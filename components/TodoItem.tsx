@@ -1,8 +1,11 @@
 'use client'
 
 import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Pencil, Trash2, Check, X } from 'lucide-react'
 
-// 親から受け取るデータと関数の「説明書（Propsの型定義）」
 type TodoItemProps = {
   text: string
   done: boolean
@@ -12,65 +15,78 @@ type TodoItemProps = {
 }
 
 export default function TodoItem({ text, done, onToggle, onDelete, onSaveEdit }: TodoItemProps) {
-  // ★「今自分が編集中かどうか」の管理を、この部品自身に任せる！
   const [isEditing, setIsEditing] = useState(false)
   const [editText, setEditText] = useState(text)
 
   const handleSave = () => {
-    if (editText === '') return
-    onSaveEdit(editText) // 親に新しい文字を伝えて保存してもらう
-    setIsEditing(false)  // 編集モードを終了
+    if (editText.trim() === '') return
+    onSaveEdit(editText)
+    setIsEditing(false)
   }
 
   return (
-    <li className="flex justify-between items-center p-2 border-b border-gray-300 gap-2">
+    <li className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-accent/40 transition-colors gap-2">
       {isEditing ? (
         // --- 編集中の表示 ---
-        <>
-          <input
+        <div className="flex items-center gap-2 flex-1">
+          <Input
             type="text"
             value={editText}
             onChange={(e) => setEditText(e.target.value)}
-            className="flex-1 border border-gray-400 rounded px-2 py-1 text-black bg-white"
+            className="h-8 text-sm"
+            autoFocus
           />
-          <button
-            onClick={handleSave}
-            className="bg-green-600 text-white text-sm px-3 py-1 rounded hover:bg-green-700"
+          <Button size="icon" variant="default" className="h-8 w-8 shrink-0" onClick={handleSave}>
+            <Check className="h-4 w-4" />
+          </Button>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-8 w-8 shrink-0"
+            onClick={() => setIsEditing(false)}
           >
-            保存
-          </button>
-        </>
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
       ) : (
         // --- 通常の表示 ---
         <>
-          <div className="flex items-center gap-2 flex-1">
-            <input
-              type="checkbox"
+          <div className="flex items-center gap-3 flex-1 min-w-0">
+            {/* ★shadcn/ui の Checkbox コンポーネント */}
+            <Checkbox
               checked={done}
-              onChange={onToggle}
-              className="w-4 h-4 cursor-pointer"
+              onCheckedChange={() => onToggle()}
+              className="cursor-pointer"
             />
-            <span className={done ? 'line-through text-gray-400' : ''}>
+            <span
+              className={`text-sm truncate transition-all ${
+                done ? 'line-through text-muted-foreground' : 'text-foreground font-medium'
+              }`}
+            >
               {text}
             </span>
           </div>
 
-          <div className="flex gap-1">
-            <button
+          <div className="flex items-center gap-1 shrink-0">
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-8 w-8 text-muted-foreground hover:text-foreground"
               onClick={() => {
                 setEditText(text)
                 setIsEditing(true)
               }}
-              className="bg-gray-500 text-white text-sm px-2 py-1 rounded hover:bg-gray-600"
             >
-              編集
-            </button>
-            <button
+              <Pencil className="h-4 w-4" />
+            </Button>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-8 w-8 text-muted-foreground hover:text-destructive"
               onClick={onDelete}
-              className="bg-red-500 text-white text-sm px-2 py-1 rounded hover:bg-red-600"
             >
-              削除
-            </button>
+              <Trash2 className="h-4 w-4" />
+            </Button>
           </div>
         </>
       )}

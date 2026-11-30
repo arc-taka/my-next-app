@@ -1,6 +1,11 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import './globals.css'
+import { Geist } from "next/font/google";
+import { cn } from "@/lib/utils";
+
+const geist = Geist({subsets:['latin'],variable:'--font-sans'});
+
 
 // ブラウザのタブに表示されるタイトルと説明文（SEO設定）
 export const metadata: Metadata = {
@@ -14,7 +19,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="ja">
+    <html lang="ja" className={cn("font-sans", geist.variable)}>
       <body className="min-h-screen flex flex-col">
         {/* ★全ページ共通のヘッダー */}
         <header className="bg-slate-800 text-white shadow">
