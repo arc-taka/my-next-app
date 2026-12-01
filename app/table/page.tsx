@@ -237,7 +237,7 @@ export default function TableManagementPage() {
     <div className="p-4 sm:p-6 w-full max-w-5xl mx-auto overflow-x-hidden">
       <div className="flex flex-wrap justify-between items-center gap-4 mb-4">
         <div>
-          <h1 className="text-2xl font-bold">フロア・テーブル管理</h1>
+          <h1 className="text-2xl font-bold">フロア・テーブル管理２</h1>
           <p className="text-sm text-gray-500">
             {isEditMode
               ? "席の追加・回転・削除、ドラッグでの配置変更ができます"
@@ -352,7 +352,7 @@ export default function TableManagementPage() {
               : {}),
           }}
         >
-          
+
           <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
             {tables.map((table) => (
               <DraggableTable
