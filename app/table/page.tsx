@@ -234,7 +234,7 @@ export default function TableManagementPage() {
   // ▲ ここまで追加
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
+    <div className="p-4 sm:p-6 w-full max-w-5xl mx-auto overflow-x-hidden">
       <div className="flex flex-wrap justify-between items-center gap-4 mb-4">
         <div>
           <h1 className="text-2xl font-bold">フロア・テーブル管理</h1>
@@ -332,9 +332,12 @@ export default function TableManagementPage() {
         </div>
       )}
 
-      {/* 1. 外側：スマホの画面幅に収め、はみ出た分を横スクロールさせる枠 */}
-      <div className="w-full overflow-x-auto border-2 border-slate-300 rounded-lg bg-slate-100">
-        {/* 2. 内側：横幅を 900px に固定したキャンバス（ここには w-full を書かない！） */}
+      {/* フロアマップの外枠：スマホの画面幅の中で横スクロールさせる */}
+      <div
+        className="w-full overflow-x-auto border-2 border-slate-300 rounded-lg bg-slate-100"
+        style={{ WebkitOverflowScrolling: "touch" }} // iPhoneでの慣性スクロールを有効化
+      >
+        {/* 内側のキャンバス：横幅900px */}
         <div
           className="relative"
           style={{
@@ -349,6 +352,7 @@ export default function TableManagementPage() {
               : {}),
           }}
         >
+          
           <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
             {tables.map((table) => (
               <DraggableTable
