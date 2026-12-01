@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useState, useEffect, startTransition } from "react";
+// 1. import に TouchSensor を追加
 import {
   DndContext,
   DragEndEvent,
   PointerSensor,
+  TouchSensor, // ← 追加
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
@@ -78,8 +80,10 @@ export default function TableManagementPage() {
     return () => clearInterval(timer);
   }, []);
 
+  // 2. sensors の設定に TouchSensor を追加（誤スクロール防止のため200ms長押しでドラッグ開始）
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } })
+      useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+      useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } })
   );
 
   // ドラッグ終了時に20pxグリッドに吸着させて座標更新
@@ -328,32 +332,35 @@ export default function TableManagementPage() {
         </div>
       )}
 
-      {/* フロアマップ（編集モード時は20pxグリッド線を表示） */}
-      <div
-        className="relative w-full h-[560px] bg-slate-100 border-2 border-slate-300 rounded-lg overflow-hidden"
-        style={
-          isEditMode
-            ? {
-                backgroundImage:
-                  "linear-gradient(to right, #e2e8f0 1px, transparent 1px), linear-gradient(to bottom, #e2e8f0 1px, transparent 1px)",
-                backgroundSize: "20px 20px",
-              }
-            : undefined
-        }
-      >
-        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-          {tables.map((table) => (
-            <DraggableTable
-              key={table.id}
-              table={table}
-              isEditMode={isEditMode}
-              now={now}
-              onClick={() => handleTableClick(table.id)}
-              onRotate={() => handleRotateTable(table.id)}
-              onDelete={() => handleDeleteTable(table.id)}
-            />
-          ))}
-        </DndContext>
+      {/* フロアマップ（スマホでは指で左右にスクロールできる外枠） */}
+      <div className="w-full overflow-x-auto border-2 border-slate-300 rounded-lg bg-slate-100">
+        {/* 内側のキャンバス：スマホでも横幅800pxを確保して席が切れないようにする */}
+        <div
+          className="relative min-w-[800px] h-[560px]"
+          style={
+            isEditMode
+              ? {
+                  backgroundImage:
+                    "linear-gradient(to right, #e2e8f0 1px, transparent 1px), linear-gradient(to bottom, #e2e8f0 1px, transparent 1px)",
+                  backgroundSize: "20px 20px",
+                }
+              : undefined
+          }
+        >
+          <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+            {tables.map((table) => (
+              <DraggableTable
+                key={table.id}
+                table={table}
+                isEditMode={isEditMode}
+                now={now}
+                onClick={() => handleTableClick(table.id)}
+                onRotate={() => handleRotateTable(table.id)}
+                onDelete={() => handleDeleteTable(table.id)}
+              />
+            ))}
+          </DndContext>
+        </div>
       </div>
 
       {/* フロアマップの閉じタグのすぐ下に追加 */}
