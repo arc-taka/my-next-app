@@ -1,0 +1,372 @@
+"use client";
+
+import React, { useState, useEffect, startTransition } from "react";
+import {
+  DndContext,
+  DragEndEvent,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import { DraggableTable, TableItem, TableShape } from "./DraggableTable";
+import { TableActionModal } from "./TableActionModal";
+import { supabase } from "@/lib/supabase"; // ← lib/supabase に作った場合は "@/lib/supabase" に変更
+
+// DBの行データ(スネークケース)を画面用の型(キャメルケース)に変換する関数
+const mapRowToTable = (row: any): TableItem => ({
+  id: row.id,
+  name: row.name,
+  capacity: row.capacity,
+  shape: row.shape,
+  isVertical: row.is_vertical,
+  x: row.x,
+  y: row.y,
+  status: row.status,
+  seatedAt: row.seated_at ? Number(row.seated_at) : null,
+  limitMinutes: row.limit_minutes,
+  guests: row.guests ?? undefined,
+  staff: row.staff ?? undefined,
+  memo: row.memo ?? undefined,
+});
+
+export default function TableManagementPage() {
+  const [tables, setTables] = useState<TableItem[]>([]);
+  // DBから全テーブルを取得する関数
+  const fetchTables = async () => {
+    const { data } = await supabase
+      .from("restaurant_tables")
+      .select("*")
+      .order("created_at", { ascending: true });
+    if (data) setTables(data.map(mapRowToTable));
+  };
+
+  useEffect(() => {
+    fetchTables();
+
+    // Supabaseのリアルタイム変更を監視して自動更新
+    const channel = supabase
+      .channel("tables-realtime")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "restaurant_tables" },
+        () => fetchTables()
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const [isEditMode, setIsEditMode] = useState(false);
+  // ↓ 初期値を Date.now() ではなく null にする
+  const [now, setNow] = useState<number | null>(null);
+  // ↓ モーダルで開いているテーブルIDを保持するstateを追加
+  const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
+
+  useEffect(() => {
+    // マウント直後に現在時刻をセット
+    startTransition(() => {
+      setNow(Date.now());
+    });
+    // 1秒ごとに更新
+    const timer = setInterval(() => {
+      startTransition(() => {
+        setNow(Date.now());
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } })
+  );
+
+  // ドラッグ終了時に20pxグリッドに吸着させて座標更新
+  // 1. ドラッグ移動のDB保存
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, delta } = event;
+    const target = tables.find((t) => t.id === active.id);
+    if (!target) return;
+
+    const newX = Math.round(Math.max(0, target.x + delta.x) / 20) * 20;
+    const newY = Math.round(Math.max(0, target.y + delta.y) / 20) * 20;
+
+    setTables((prev) => prev.map((t) => (t.id === target.id ? { ...t, x: newX, y: newY } : t)));
+    await supabase.from("restaurant_tables").update({ x: newX, y: newY }).eq("id", target.id);
+  };
+
+  // 2. 新規テーブル追加のDB保存
+  const handleAddTable = async (shape: TableShape) => {
+    const count = tables.length + 1;
+    const presets = {
+      counter: { name: `C-${count}`, capacity: 1, limit_minutes: 60 },
+      table2: { name: `T-${count}`, capacity: 2, limit_minutes: 90 },
+      table4: { name: `T-${count}`, capacity: 4, limit_minutes: 120 },
+    };
+    const newRow = {
+      id: `t-${Date.now()}`,
+      name: presets[shape].name,
+      capacity: presets[shape].capacity,
+      shape,
+      is_vertical: false,
+      x: 20,
+      y: 20,
+      status: "available",
+      limit_minutes: presets[shape].limit_minutes,
+    };
+
+    setTables((prev) => [...prev, mapRowToTable(newRow)]);
+    await supabase.from("restaurant_tables").insert(newRow);
+  };
+
+  // 3. 回転・削除のDB保存
+  const handleRotateTable = async (id: string) => {
+    const target = tables.find((t) => t.id === id);
+    if (!target) return;
+    const nextVal = !target.isVertical;
+    setTables((prev) => prev.map((t) => (t.id === id ? { ...t, isVertical: nextVal } : t)));
+    await supabase.from("restaurant_tables").update({ is_vertical: nextVal }).eq("id", id);
+  };
+
+  const handleDeleteTable = async (id: string) => {
+    setTables((prev) => prev.filter((t) => t.id !== id));
+    await supabase.from("restaurant_tables").delete().eq("id", id);
+  };
+
+  // テーブルクリック時：編集モードでなければモーダルを開く
+  const handleTableClick = (id: string) => {
+    if (isEditMode) return;
+    setSelectedTableId(id);
+  };
+
+  // 4. 着席確定のDB保存
+  const handleSeat = async (guests: number, limit: number, staff: string, memo: string) => {
+    if (!selectedTableId) return;
+    const nowTime = Date.now();
+    const updates = {
+      status: "occupied",
+      seated_at: nowTime,
+      guests,
+      limit_minutes: limit,
+      staff,
+      memo: memo || null,
+    };
+
+    setTables((prev) =>
+      prev.map((t) =>
+        t.id === selectedTableId
+          ? { ...t, status: "occupied", seatedAt: nowTime, guests, limitMinutes: limit, staff, memo }
+          : t
+      )
+    );
+    setSelectedTableId(null);
+    await supabase.from("restaurant_tables").update(updates).eq("id", selectedTableId);
+  };
+
+  // 5. お会計のDB保存
+  const handleCheckout = async () => {
+    if (!selectedTableId) return;
+    setTables((prev) =>
+      prev.map((t) => (t.id === selectedTableId ? { ...t, status: "cleaning", seatedAt: null } : t))
+    );
+    setSelectedTableId(null);
+    await supabase
+      .from("restaurant_tables")
+      .update({ status: "cleaning", seated_at: null })
+      .eq("id", selectedTableId);
+  };
+
+  // 6. 片付け完了のDB保存
+  const handleCleanComplete = async () => {
+    if (!selectedTableId) return;
+    setTables((prev) =>
+      prev.map((t) =>
+        t.id === selectedTableId
+          ? { ...t, status: "available", seatedAt: null, guests: undefined, staff: undefined, memo: undefined }
+          : t
+      )
+    );
+    setSelectedTableId(null);
+    await supabase
+      .from("restaurant_tables")
+      .update({ status: "available", seated_at: null, guests: null, staff: null, memo: null })
+      .eq("id", selectedTableId);
+  };
+
+  // 7. 時間延長・短縮のDB保存（モーダルは開いたまま）
+  const handleExtendTime = async (addMinutes: number) => {
+    const target = tables.find((t) => t.id === selectedTableId);
+    if (!target) return;
+    const nextLimit = Math.max(1, target.limitMinutes + addMinutes);
+
+    setTables((prev) =>
+      prev.map((t) => (t.id === target.id ? { ...t, limitMinutes: nextLimit } : t))
+    );
+    await supabase
+      .from("restaurant_tables")
+      .update({ limit_minutes: nextLimit })
+      .eq("id", target.id);
+  };
+
+  // 現在選択されているテーブルのデータを取得
+  const selectedTable = tables.find((t) => t.id === selectedTableId) || null;
+
+  // ▼ ここから追加：ダッシュボード用のリアルタイム集計
+  const totalTables = tables.length;
+  const availableCount = tables.filter((t) => t.status === "available").length;
+  const occupiedTables = tables.filter((t) => t.status === "occupied");
+  const cleaningCount = tables.filter((t) => t.status === "cleaning").length;
+
+  // 現在の総来客数（食事中テーブルの guests を合計）
+  const currentGuests = occupiedTables.reduce(
+    (sum, t) => sum + (t.guests ?? t.capacity),
+    0
+  );
+
+  // 稼働率（満席率 %）
+  const occupancyRate =
+    totalTables > 0 ? Math.round((occupiedTables.length / totalTables) * 100) : 0;
+  // ▲ ここまで追加
+
+  return (
+    <div className="p-6 max-w-5xl mx-auto">
+      <div className="flex flex-wrap justify-between items-center gap-4 mb-4">
+        <div>
+          <h1 className="text-2xl font-bold">フロア・テーブル管理</h1>
+          <p className="text-sm text-gray-500">
+            {isEditMode
+              ? "席の追加・回転・削除、ドラッグでの配置変更ができます"
+              : "テーブルをクリックして「空席 → 食事中 → 片付け」を切り替えます"}
+          </p>
+        </div>
+
+        <button
+          onClick={() => setIsEditMode(!isEditMode)}
+          className={`px-4 py-2 rounded font-bold text-white transition ${
+            isEditMode ? "bg-blue-600 hover:bg-blue-700" : "bg-gray-700 hover:bg-gray-800"
+          }`}
+        >
+          {isEditMode ? "✓ レイアウト編集を完了" : "⚙ 座席レイアウトを編集"}
+        </button>
+      </div>
+
+      {/* ▼ ここから追加：ヘッダーダッシュボード（サマリーカード） */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+        {/* 1. 空席数 */}
+        <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-sm">
+          <div className="text-xs font-bold text-slate-500">空席（案内可能）</div>
+          <div className="mt-1 flex items-baseline gap-1">
+            <span className="text-2xl font-extrabold text-emerald-600">{availableCount}</span>
+            <span className="text-sm text-slate-500">/ {totalTables} 卓</span>
+          </div>
+        </div>
+
+        {/* 2. 現在の来客数 */}
+        <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-sm">
+          <div className="text-xs font-bold text-slate-500">現在の在店人数</div>
+          <div className="mt-1 flex items-baseline gap-1">
+            <span className="text-2xl font-extrabold text-sky-600">{currentGuests}</span>
+            <span className="text-sm text-slate-500">名</span>
+          </div>
+        </div>
+
+        {/* 3. 稼働率 */}
+        <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-sm">
+          <div className="text-xs font-bold text-slate-500">テーブル稼働率</div>
+          <div className="mt-1 flex items-baseline gap-1">
+            <span className="text-2xl font-extrabold text-slate-800">{occupancyRate}</span>
+            <span className="text-sm text-slate-500">%</span>
+          </div>
+        </div>
+
+        {/* 4. 片付け待ち（1卓以上あると枠線がオレンジに強調される） */}
+        <div
+          className={`border rounded-lg p-3 shadow-sm transition-colors ${
+            cleaningCount > 0
+              ? "bg-amber-50 border-amber-300"
+              : "bg-white border-slate-200"
+          }`}
+        >
+          <div className="text-xs font-bold text-slate-500">片付け待ち</div>
+          <div className="mt-1 flex items-baseline gap-1">
+            <span
+              className={`text-2xl font-extrabold ${
+                cleaningCount > 0 ? "text-amber-600" : "text-slate-400"
+              }`}
+            >
+              {cleaningCount}
+            </span>
+            <span className="text-sm text-slate-500">卓</span>
+          </div>
+        </div>
+      </div>
+      {/* ▲ ここまで追加 */}
+
+      {/* 編集モード時のみ表示される追加ツールバー */}
+      {isEditMode && (
+        <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg flex flex-wrap items-center gap-3">
+          <span className="text-sm font-bold text-blue-800">席を追加する：</span>
+          <button
+            onClick={() => handleAddTable("counter")}
+            className="px-3 py-1.5 bg-white border border-blue-300 text-blue-700 rounded text-sm font-medium hover:bg-blue-100"
+          >
+            ＋ カウンター (1名)
+          </button>
+          <button
+            onClick={() => handleAddTable("table2")}
+            className="px-3 py-1.5 bg-white border border-blue-300 text-blue-700 rounded text-sm font-medium hover:bg-blue-100"
+          >
+            ＋ 2名テーブル
+          </button>
+          <button
+            onClick={() => handleAddTable("table4")}
+            className="px-3 py-1.5 bg-white border border-blue-300 text-blue-700 rounded text-sm font-medium hover:bg-blue-100"
+          >
+            ＋ 4名テーブル
+          </button>
+        </div>
+      )}
+
+      {/* フロアマップ（編集モード時は20pxグリッド線を表示） */}
+      <div
+        className="relative w-full h-[560px] bg-slate-100 border-2 border-slate-300 rounded-lg overflow-hidden"
+        style={
+          isEditMode
+            ? {
+                backgroundImage:
+                  "linear-gradient(to right, #e2e8f0 1px, transparent 1px), linear-gradient(to bottom, #e2e8f0 1px, transparent 1px)",
+                backgroundSize: "20px 20px",
+              }
+            : undefined
+        }
+      >
+        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+          {tables.map((table) => (
+            <DraggableTable
+              key={table.id}
+              table={table}
+              isEditMode={isEditMode}
+              now={now}
+              onClick={() => handleTableClick(table.id)}
+              onRotate={() => handleRotateTable(table.id)}
+              onDelete={() => handleDeleteTable(table.id)}
+            />
+          ))}
+        </DndContext>
+      </div>
+
+      {/* フロアマップの閉じタグのすぐ下に追加 */}
+      {selectedTable && (
+        <TableActionModal
+          table={selectedTable}
+          onClose={() => setSelectedTableId(null)}
+          onSeat={handleSeat}
+          onCheckout={handleCheckout}
+          onCleanComplete={handleCleanComplete}
+          onExtendTime={handleExtendTime}
+        />
+      )}
+    </div>
+  );
+}
