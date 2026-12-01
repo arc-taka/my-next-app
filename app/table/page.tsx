@@ -332,20 +332,22 @@ export default function TableManagementPage() {
         </div>
       )}
 
-      {/* フロアマップ（スマホでは指で左右にスクロールできる外枠） */}
+      {/* 1. 外側：スマホの画面幅に収め、はみ出た分を横スクロールさせる枠 */}
       <div className="w-full overflow-x-auto border-2 border-slate-300 rounded-lg bg-slate-100">
-        {/* 内側のキャンバス：スマホでも横幅800pxを確保して席が切れないようにする */}
+        {/* 2. 内側：横幅を 900px に固定したキャンバス（ここには w-full を書かない！） */}
         <div
-          className="relative min-w-[800px] h-[560px]"
-          style={
-            isEditMode
+          className="relative"
+          style={{
+            width: "900px",
+            height: "560px",
+            ...(isEditMode
               ? {
                   backgroundImage:
                     "linear-gradient(to right, #e2e8f0 1px, transparent 1px), linear-gradient(to bottom, #e2e8f0 1px, transparent 1px)",
                   backgroundSize: "20px 20px",
                 }
-              : undefined
-          }
+              : {}),
+          }}
         >
           <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
             {tables.map((table) => (
