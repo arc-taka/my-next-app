@@ -6,7 +6,7 @@ import {
   DndContext,
   DragEndEvent,
   PointerSensor,
-  TouchSensor, // ← 追加
+  TouchSensor, // ← これを追加！
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
@@ -80,10 +80,19 @@ export default function TableManagementPage() {
     return () => clearInterval(timer);
   }, []);
 
-  // 2. sensors の設定に TouchSensor を追加（誤スクロール防止のため200ms長押しでドラッグ開始）
+  // 2. PCのマウス操作(PointerSensor)とスマホの指操作(TouchSensor)の両方を登録
   const sensors = useSensors(
-      useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-      useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } })
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 8 },
+    }),
+    useSensor(TouchSensor, {
+      // スマホでは「指を0.15秒（150ms）長押ししてから動かす」とドラッグ開始にする
+      // （これにより、サッとスワイプする時は画面スクロール、長押しして動かすと席移動と区別できます）
+      activationConstraint: {
+        delay: 150,
+        tolerance: 5,
+      },
+    })
   );
 
   // ドラッグ終了時に20pxグリッドに吸着させて座標更新
@@ -237,7 +246,7 @@ export default function TableManagementPage() {
     <div className="p-4 sm:p-6 w-full max-w-5xl mx-auto overflow-x-hidden">
       <div className="flex flex-wrap justify-between items-center gap-4 mb-4">
         <div>
-          <h1 className="text-2xl font-bold">フロア・テーブル管理２</h1>
+          <h1 className="text-2xl font-bold">フロア・テーブル管理３</h1>
           <p className="text-sm text-gray-500">
             {isEditMode
               ? "席の追加・回転・削除、ドラッグでの配置変更ができます"

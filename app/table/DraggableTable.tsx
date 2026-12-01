@@ -51,6 +51,8 @@ export function DraggableTable({
     left: `${table.x}px`,
     top: `${table.y}px`,
     transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
+    // 編集モード中はテーブル上の指操作をドラッグ専用にし、営業モード中は画面スクロールを許可する
+    touchAction: isEditMode ? "none" : "pan-x pan-y",
   };
 
   // 形状と回転状態に応じたサイズ決定
