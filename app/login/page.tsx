@@ -2,14 +2,30 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { supabase } from '../../lib/supabase'
-// ★shadcn/ui からプロ品質の部品を読み込む！
+import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+import {
+  UtensilsCrossed,
+  LogIn,
+  UserPlus,
+  Loader2,
+  AlertCircle,
+} from 'lucide-react'
 
 export default function LoginPage() {
   const router = useRouter()
+  const supabase = createClient()
+
+  const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [isSignUp, setIsSignUp] = useState(false)
@@ -22,12 +38,21 @@ export default function LoginPage() {
     setLoading(true)
 
     if (isSignUp) {
-      const { error } = await supabase.auth.signUp({ email, password })
+      const { error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name: name.trim(),
+          },
+        },
+      })
       if (error) {
         setErrorMsg('登録エラー: ' + error.message)
       } else {
         alert('アカウントを作成しました！トップページへ移動します。')
         router.push('/')
+        router.refresh()
       }
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email, password })
@@ -35,78 +60,128 @@ export default function LoginPage() {
         setErrorMsg('ログインエラー: ' + error.message)
       } else {
         router.push('/')
+        router.refresh()
       }
     }
     setLoading(false)
   }
 
   return (
-    <main className="p-4 max-w-sm mx-auto mt-12">
-      {/* ★shadcn/ui の Card コンポーネント */}
-      <Card>
-        <CardHeader className="text-center">
-          <CardTitle className="text-2xl">
-            {isSignUp ? '新規アカウント登録' : 'ログイン'}
-          </CardTitle>
-          <CardDescription>
-            {isSignUp
-              ? 'メールアドレスとパスワードを入力して始めましょう'
-              : '登録済みのアカウントでログインしてください'}
-          </CardDescription>
-        </CardHeader>
+    <main className="min-h-[calc(100vh-2rem)] flex flex-col items-center justify-center px-4 py-8">
+      <div className="w-full max-w-sm space-y-6">
+        {/* ブランドロゴ：Navbarと完全統一 */}
+        <div className="flex flex-col items-center gap-2 text-center">
+          <div className="flex size-11 items-center justify-center rounded-xl bg-primary/10">
+            <UtensilsCrossed className="size-6 text-primary" />
+          </div>
+          <span className="font-bold text-xl tracking-tight text-foreground">
+            シフト管理
+          </span>
+        </div>
 
-        <CardContent>
-          {errorMsg && (
-            <p className="text-xs text-red-600 bg-red-50 border border-red-200 p-3 rounded-md mb-4">
-              {errorMsg}
-            </p>
-          )}
+        <Card className="shadow-xs">
+          <CardHeader className="text-center space-y-1.5">
+            <CardTitle className="text-xl tracking-tight">
+              {isSignUp ? '新規アカウント登録' : 'ログイン'}
+            </CardTitle>
+            <CardDescription>
+              {isSignUp
+                ? 'お名前とメールアドレスを入力して始めましょう'
+                : '登録済みのアカウントでログインしてください'}
+            </CardDescription>
+          </CardHeader>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-gray-700">メールアドレス</label>
-              {/* ★shadcn/ui の Input コンポーネント */}
-              <Input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="example@email.com"
-              />
-            </div>
+          <CardContent>
+            {errorMsg && (
+              <div className="flex items-start gap-2 text-xs text-destructive bg-destructive/10 border border-destructive/20 p-3 rounded-md mb-4">
+                <AlertCircle className="size-4 shrink-0 mt-0.5" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-gray-700">パスワード（6文字以上）</label>
-              <Input
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••"
-              />
-            </div>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {/* 新規登録時のみお名前入力欄を表示 */}
+              {isSignUp && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-muted-foreground">
+                    お名前（シフト表の表示名）
+                  </label>
+                  <Input
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="山田 太郎"
+                  />
+                </div>
+              )}
 
-            {/* ★shadcn/ui の Button コンポーネント */}
-            <Button type="submit" disabled={loading} className="w-full">
-              {loading ? '処理中...' : isSignUp ? '登録して始める' : 'ログイン'}
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-muted-foreground">
+                  メールアドレス
+                </label>
+                <Input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="example@email.com"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-muted-foreground">
+                  パスワード（6文字以上）
+                </label>
+                <Input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••"
+                />
+              </div>
+
+              <Button type="submit" disabled={loading} className="w-full">
+                {loading ? (
+                  <>
+                    <Loader2 className="size-4 mr-1.5 animate-spin" />
+                    処理中...
+                  </>
+                ) : isSignUp ? (
+                  <>
+                    <UserPlus className="size-4 mr-1.5" />
+                    登録して始める
+                  </>
+                ) : (
+                  <>
+                    <LogIn className="size-4 mr-1.5" />
+                    ログイン
+                  </>
+                )}
+              </Button>
+            </form>
+          </CardContent>
+
+          <CardFooter className="justify-center border-t pt-4">
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className="text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                setIsSignUp(!isSignUp)
+                setErrorMsg('')
+              }}
+            >
+              {isSignUp
+                ? 'すでにアカウントをお持ちの方（ログイン）'
+                : '初めての方はこちら（新規登録）'}
             </Button>
-          </form>
-        </CardContent>
-
-        <CardFooter className="justify-center">
-          <Button
-            variant="link"
-            size="sm"
-            onClick={() => {
-              setIsSignUp(!isSignUp)
-              setErrorMsg('')
-            }}
-          >
-            {isSignUp ? 'すでにアカウントをお持ちの方（ログイン）' : '初めての方はこちら（新規登録）'}
-          </Button>
-        </CardFooter>
-      </Card>
+          </CardFooter>
+        </Card>
+      </div>
     </main>
   )
 }

@@ -13,6 +13,19 @@ import {
 import { DraggableTable, TableItem, TableShape } from "./DraggableTable";
 import { TableActionModal } from "./TableActionModal";
 import { supabase } from "@/lib/supabase"; // ← lib/supabase に作った場合は "@/lib/supabase" に変更
+// 既存の import の下に以下を追加
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Settings2,
+  Check,
+  Plus,
+  Users,
+  Utensils,
+  PieChart,
+  Sparkles,
+  MoveHorizontal,
+} from "lucide-react";
 
 // DBの行データ(スネークケース)を画面用の型(キャメルケース)に変換する関数
 const mapRowToTable = (row: any): TableItem => ({
@@ -243,125 +256,173 @@ export default function TableManagementPage() {
   // ▲ ここまで追加
 
   return (
-    <div className="p-4 sm:p-6 w-full max-w-5xl mx-auto overflow-x-hidden">
-      <div className="flex flex-wrap justify-between items-center gap-4 mb-4">
-        <div>
-          <h1 className="text-2xl font-bold">フロア・テーブル管理３</h1>
-          <p className="text-sm text-gray-500">
+    // ① Navbar・他ページとコンテナ幅・余白を完全統一
+    <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
+      {/* ヘッダー・モード切替 */}
+      <div className="flex flex-wrap justify-between items-center gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            フロア・テーブル管理
+          </h1>
+          <p className="text-sm text-muted-foreground">
             {isEditMode
-              ? "席の追加・回転・削除、ドラッグでの配置変更ができます"
-              : "テーブルをクリックして「空席 → 食事中 → 片付け」を切り替えます"}
+              ? '席の追加・回転・削除、ドラッグでの配置変更ができます'
+              : 'テーブルをクリックして案内・延長・お会計を操作します'}
           </p>
         </div>
 
-        <button
+        {/* ② 他ページのヘッダーボタンと高さを合わせるため size="sm" を指定 */}
+        <Button
+          size="sm"
+          variant={isEditMode ? 'default' : 'outline'}
           onClick={() => setIsEditMode(!isEditMode)}
-          className={`px-4 py-2 rounded font-bold text-white transition ${
-            isEditMode ? "bg-blue-600 hover:bg-blue-700" : "bg-gray-700 hover:bg-gray-800"
-          }`}
         >
-          {isEditMode ? "✓ レイアウト編集を完了" : "⚙ 座席レイアウトを編集"}
-        </button>
+          {isEditMode ? (
+            <>
+              <Check className="size-4 mr-1.5" />
+              レイアウト編集を完了
+            </>
+          ) : (
+            <>
+              <Settings2 className="size-4 mr-1.5" />
+              座席レイアウトを編集
+            </>
+          )}
+        </Button>
       </div>
 
-      {/* ▼ ここから追加：ヘッダーダッシュボード（サマリーカード） */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-        {/* 1. 空席数 */}
-        <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-sm">
-          <div className="text-xs font-bold text-slate-500">空席（案内可能）</div>
-          <div className="mt-1 flex items-baseline gap-1">
-            <span className="text-2xl font-extrabold text-emerald-600">{availableCount}</span>
-            <span className="text-sm text-slate-500">/ {totalTables} 卓</span>
-          </div>
-        </div>
+      {/* ヘッダーダッシュボード */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <Card className="shadow-xs">
+          <CardContent className="p-3.5">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+              <span>空席（案内可能）</span>
+              <Utensils className="size-3.5 text-emerald-600" />
+            </div>
+            <div className="mt-1.5 flex items-baseline gap-1">
+              <span className="text-2xl font-bold text-emerald-600">{availableCount}</span>
+              <span className="text-xs text-muted-foreground">/ {totalTables} 卓</span>
+            </div>
+          </CardContent>
+        </Card>
 
-        {/* 2. 現在の来客数 */}
-        <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-sm">
-          <div className="text-xs font-bold text-slate-500">現在の在店人数</div>
-          <div className="mt-1 flex items-baseline gap-1">
-            <span className="text-2xl font-extrabold text-sky-600">{currentGuests}</span>
-            <span className="text-sm text-slate-500">名</span>
-          </div>
-        </div>
+        <Card className="shadow-xs">
+          <CardContent className="p-3.5">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+              <span>現在の在店人数</span>
+              <Users className="size-3.5 text-sky-600" />
+            </div>
+            <div className="mt-1.5 flex items-baseline gap-1">
+              <span className="text-2xl font-bold text-sky-600">{currentGuests}</span>
+              <span className="text-xs text-muted-foreground">名</span>
+            </div>
+          </CardContent>
+        </Card>
 
-        {/* 3. 稼働率 */}
-        <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-sm">
-          <div className="text-xs font-bold text-slate-500">テーブル稼働率</div>
-          <div className="mt-1 flex items-baseline gap-1">
-            <span className="text-2xl font-extrabold text-slate-800">{occupancyRate}</span>
-            <span className="text-sm text-slate-500">%</span>
-          </div>
-        </div>
+        <Card className="shadow-xs">
+          <CardContent className="p-3.5">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+              <span>テーブル稼働率</span>
+              <PieChart className="size-3.5 text-muted-foreground" />
+            </div>
+            <div className="mt-1.5 flex items-baseline gap-1">
+              <span className="text-2xl font-bold text-foreground">{occupancyRate}</span>
+              <span className="text-xs text-muted-foreground">%</span>
+            </div>
+          </CardContent>
+        </Card>
 
-        {/* 4. 片付け待ち（1卓以上あると枠線がオレンジに強調される） */}
-        <div
-          className={`border rounded-lg p-3 shadow-sm transition-colors ${
-            cleaningCount > 0
-              ? "bg-amber-50 border-amber-300"
-              : "bg-white border-slate-200"
+        <Card
+          className={`shadow-xs transition-colors ${
+            cleaningCount > 0 ? 'bg-amber-50/70 border-amber-300' : ''
           }`}
         >
-          <div className="text-xs font-bold text-slate-500">片付け待ち</div>
-          <div className="mt-1 flex items-baseline gap-1">
-            <span
-              className={`text-2xl font-extrabold ${
-                cleaningCount > 0 ? "text-amber-600" : "text-slate-400"
-              }`}
-            >
-              {cleaningCount}
-            </span>
-            <span className="text-sm text-slate-500">卓</span>
-          </div>
-        </div>
+          <CardContent className="p-3.5">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+              <span>片付け待ち</span>
+              <Sparkles
+                className={`size-3.5 ${
+                  cleaningCount > 0 ? 'text-amber-600' : 'text-muted-foreground'
+                }`}
+              />
+            </div>
+            <div className="mt-1.5 flex items-baseline gap-1">
+              <span
+                className={`text-2xl font-bold ${
+                  cleaningCount > 0 ? 'text-amber-600' : 'text-muted-foreground'
+                }`}
+              >
+                {cleaningCount}
+              </span>
+              <span className="text-xs text-muted-foreground">卓</span>
+            </div>
+          </CardContent>
+        </Card>
       </div>
-      {/* ▲ ここまで追加 */}
 
-      {/* 編集モード時のみ表示される追加ツールバー */}
+      {/* 編集モード時のみ表示される追加ツールバー（シフト表のパレットと統一） */}
       {isEditMode && (
-        <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg flex flex-wrap items-center gap-3">
-          <span className="text-sm font-bold text-blue-800">席を追加する：</span>
-          <button
-            onClick={() => handleAddTable("counter")}
-            className="px-3 py-1.5 bg-white border border-blue-300 text-blue-700 rounded text-sm font-medium hover:bg-blue-100"
+        <div className="p-3.5 rounded-lg border border-border bg-muted/40 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-muted-foreground mr-1">
+            席を追加する：
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => handleAddTable('counter')}
+            className="bg-background"
           >
-            ＋ カウンター (1名)
-          </button>
-          <button
-            onClick={() => handleAddTable("table2")}
-            className="px-3 py-1.5 bg-white border border-blue-300 text-blue-700 rounded text-sm font-medium hover:bg-blue-100"
+            <Plus className="size-3.5 mr-1" />
+            カウンター (1名)
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => handleAddTable('table2')}
+            className="bg-background"
           >
-            ＋ 2名テーブル
-          </button>
-          <button
-            onClick={() => handleAddTable("table4")}
-            className="px-3 py-1.5 bg-white border border-blue-300 text-blue-700 rounded text-sm font-medium hover:bg-blue-100"
+            <Plus className="size-3.5 mr-1" />
+            2名テーブル
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => handleAddTable('table4')}
+            className="bg-background"
           >
-            ＋ 4名テーブル
-          </button>
+            <Plus className="size-3.5 mr-1" />
+            4名テーブル
+          </Button>
         </div>
       )}
 
-      {/* フロアマップの外枠：スマホの画面幅の中で横スクロールさせる */}
+      {/* スマホ画面時のみ表示される横スクロール案内 */}
+      <p className="text-xs text-muted-foreground sm:hidden flex items-center justify-end gap-1">
+        <MoveHorizontal className="size-3.5" />
+        <span>左右にスワイプしてフロア全体を見渡せます</span>
+      </p>
+
+      {/* ③ フロアマップ：PCではコンテナ幅いっぱいに広がり、スマホでは横スクロール */}
       <div
-        className="w-full overflow-x-auto border-2 border-slate-300 rounded-lg bg-slate-100"
-        style={{ WebkitOverflowScrolling: "touch" }} // iPhoneでの慣性スクロールを有効化
+        className="w-full overflow-x-auto rounded-xl border border-border bg-card shadow-xs"
+        style={{ WebkitOverflowScrolling: 'touch' }}
       >
-        {/* 内側のキャンバス：横幅900px */}
         <div
-          className="relative"
+          className="relative w-full min-w-[900px]"
           style={{
-            width: "900px",
-            height: "560px",
+            height: '560px',
             ...(isEditMode
               ? {
                   backgroundImage:
-                    "linear-gradient(to right, #e2e8f0 1px, transparent 1px), linear-gradient(to bottom, #e2e8f0 1px, transparent 1px)",
-                  backgroundSize: "20px 20px",
+                    'linear-gradient(to right, rgba(148, 163, 184, 0.25) 1px, transparent 1px), linear-gradient(to bottom, rgba(148, 163, 184, 0.25) 1px, transparent 1px)',
+                  backgroundSize: '20px 20px',
                 }
               : {}),
           }}
         >
-
           <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
             {tables.map((table) => (
               <DraggableTable
@@ -378,7 +439,7 @@ export default function TableManagementPage() {
         </div>
       </div>
 
-      {/* フロアマップの閉じタグのすぐ下に追加 */}
+      {/* 操作・詳細モーダル */}
       {selectedTable && (
         <TableActionModal
           table={selectedTable}
@@ -392,3 +453,4 @@ export default function TableManagementPage() {
     </div>
   );
 }
+

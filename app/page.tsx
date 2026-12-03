@@ -1,161 +1,134 @@
-'use client'
+import { Suspense } from 'react'
+import { connection } from 'next/server'
+import { createClient } from '@/lib/supabase/server'
+import { redirect } from 'next/navigation'
+import Link from 'next/link'
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from '@/components/ui/card'
+import {
+  CalendarDays,
+  Clock,
+  Users,
+  LayoutGrid,
+  ArrowRight,
+  Loader2,
+} from 'lucide-react'
 
-import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
-import { supabase } from '../lib/supabase'
-import TodoItem from '../components/TodoItem'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { LogOut, Plus, User } from 'lucide-react'
+async function DashboardContent() {
+  await connection()
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
 
-type Todo = {
-  id: number
-  text: string
-  done: boolean
-}
-
-export default function Home() {
-  const router = useRouter()
-  const [userEmail, setUserEmail] = useState<string | null>(null)
-  const [text, setText] = useState('')
-  const [list, setList] = useState<Todo[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-
-  useEffect(() => {
-    const checkUserAndFetch = async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-
-      if (!user) {
-        router.push('/login')
-        return
-      }
-
-      setUserEmail(user.email || '')
-
-      const { data } = await supabase
-        .from('todos')
-        .select('*')
-        .order('created_at', { ascending: false })
-
-      if (data) setList(data)
-      setIsLoading(false)
-    }
-
-    checkUserAndFetch()
-  }, [router])
-
-  const handleAdd = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (text.trim() === '') return
-
-    const { data, error } = await supabase
-      .from('todos')
-      .insert([{ text, done: false }])
-      .select()
-      .single()
-
-    if (!error && data) {
-      setList([data, ...list])
-      setText('')
-    }
-  }
-
-  const handleToggle = async (targetTodo: Todo) => {
-    const nextDone = !targetTodo.done
-    setList(list.map((item) => (item.id === targetTodo.id ? { ...item, done: nextDone } : item)))
-    await supabase.from('todos').update({ done: nextDone }).eq('id', targetTodo.id)
-  }
-
-  const handleSaveEdit = async (id: number, newText: string) => {
-    setList(list.map((item) => (item.id === id ? { ...item, text: newText } : item)))
-    await supabase.from('todos').update({ text: newText }).eq('id', id)
-  }
-
-  const handleDelete = async (id: number) => {
-    setList(list.filter((item) => item.id !== id))
-    await supabase.from('todos').delete().eq('id', id)
-  }
-
-  const handleLogout = async () => {
-    await supabase.auth.signOut()
-    router.push('/login')
-  }
-
-  if (isLoading) {
-    return (
-      <main className="p-8 max-w-md mx-auto text-center text-sm text-muted-foreground mt-12">
-        読み込み中...
-      </main>
-    )
-  }
-
-  const completedCount = list.filter((item) => item.done).length
+  const { data: profile } = await supabase.from('profiles').select('name, role').eq('id', user.id).single()
+  const isAdmin = profile?.role === 'admin'
 
   return (
-    <main className="p-4 max-w-md mx-auto mt-6">
-      {/* ユーザー情報バー */}
-      <div className="flex justify-between items-center bg-muted/60 px-3 py-2 rounded-lg mb-4 text-xs border">
-        <div className="flex items-center gap-1.5 text-muted-foreground truncate max-w-[220px]">
-          <User className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{userEmail}</span>
-        </div>
-        <Button variant="ghost" size="sm" onClick={handleLogout} className="h-7 text-xs text-destructive hover:text-destructive">
-          <LogOut className="h-3.5 w-3.5 mr-1" />
-          ログアウト
-        </Button>
+    <main className="max-w-6xl mx-auto px-4 py-8 space-y-8">
+      <div className="space-y-1.5">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          こんにちは、{profile?.name ?? 'ゲスト'} さん
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {isAdmin
+            ? '店長アカウントでログイン中です。シフトの作成・公開やフロア・スタッフ管理が行えます。'
+            : 'スタッフアカウントでログイン中です。確定シフトの確認や希望シフトの提出、フロア状況の確認が行えます。'}
+        </p>
       </div>
 
-      {/* メインカード */}
-      <Card>
-        <CardHeader>
-          <div className="flex justify-between items-center">
-            <CardTitle className="text-xl">マイ専用 ToDoリスト</CardTitle>
-            <span className="text-xs font-medium bg-secondary text-secondary-foreground px-2.5 py-1 rounded-full">
-              完了 {completedCount} / {list.length}
-            </span>
-          </div>
-          <CardDescription>
-            クラウド同期・アカウント別データ保護（RLS有効）
-          </CardDescription>
-        </CardHeader>
+      {/* 4カード対応レスポンシブグリッド */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Link href="/shifts" className="group block">
+          <Card className="h-full transition-all group-hover:border-primary/50 group-hover:shadow-sm">
+            <CardHeader className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="size-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                  <CalendarDays className="size-5" />
+                </div>
+                <ArrowRight className="size-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-1 transition-all" />
+              </div>
+              <CardTitle className="text-lg">週間シフト表</CardTitle>
+              <CardDescription className="leading-relaxed">
+                {isAdmin
+                  ? 'ドラッグ＆ドロップでシフトを作成・編集し、スタッフへ公開します。'
+                  : '確定・公開された店舗の週間シフト表を確認できます。'}
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        </Link>
 
-        <CardContent className="space-y-6">
-          {/* 追加フォーム（Enterキーでも送信可能） */}
-          <form onSubmit={handleAdd} className="flex gap-2">
-            <Input
-              type="text"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="新しいタスクを入力..."
-            />
-            <Button type="submit" className="shrink-0">
-              <Plus className="h-4 w-4 mr-1" />
-              追加
-            </Button>
-          </form>
+        <Link href="/requests" className="group block">
+          <Card className="h-full transition-all group-hover:border-primary/50 group-hover:shadow-sm">
+            <CardHeader className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="size-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                  <Clock className="size-5" />
+                </div>
+                <ArrowRight className="size-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-1 transition-all" />
+              </div>
+              <CardTitle className="text-lg">希望シフト提出</CardTitle>
+              <CardDescription className="leading-relaxed">
+                1週間分の出勤希望日時とメモをまとめて提出・修正できます。
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        </Link>
 
-          {/* タスクリスト */}
-          {list.length === 0 ? (
-            <div className="text-center py-8 text-sm text-muted-foreground border border-dashed rounded-lg">
-              タスクはまだありません。上のフォームから追加しましょう！
-            </div>
-          ) : (
-            <ul className="space-y-2">
-              {list.map((item) => (
-                <TodoItem
-                  key={item.id}
-                  text={item.text}
-                  done={item.done}
-                  onToggle={() => handleToggle(item)}
-                  onDelete={() => handleDelete(item.id)}
-                  onSaveEdit={(newText) => handleSaveEdit(item.id, newText)}
-                />
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+        <Link href="/table" className="group block">
+          <Card className="h-full transition-all group-hover:border-primary/50 group-hover:shadow-sm">
+            <CardHeader className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="size-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                  <LayoutGrid className="size-5" />
+                </div>
+                <ArrowRight className="size-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-1 transition-all" />
+              </div>
+              <CardTitle className="text-lg">フロア・テーブル管理</CardTitle>
+              <CardDescription className="leading-relaxed">
+                座席の空き状況や滞在時間の管理、座席レイアウトの編集が行えます。
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        </Link>
+
+        <Link href="/staff" className="group block">
+          <Card className="h-full transition-all group-hover:border-primary/50 group-hover:shadow-sm">
+            <CardHeader className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="size-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                  <Users className="size-5" />
+                </div>
+                <ArrowRight className="size-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-1 transition-all" />
+              </div>
+              <CardTitle className="text-lg">スタッフ管理</CardTitle>
+              <CardDescription className="leading-relaxed">
+                {isAdmin
+                  ? 'スタッフの担当ポジション・時給・管理者権限を編集します。'
+                  : '店舗のスタッフ一覧と担当ポジションを確認できます。'}
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        </Link>
+      </div>
     </main>
+  )
+}
+
+export default function HomePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-6xl mx-auto px-4 py-8 flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+          <span>読み込み中...</span>
+        </div>
+      }
+    >
+      <DashboardContent />
+    </Suspense>
   )
 }
