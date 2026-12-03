@@ -1,5 +1,7 @@
 'use client'
 
+// 先頭に追加
+import { toast } from 'sonner'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -50,7 +52,7 @@ export default function LoginPage() {
       if (error) {
         setErrorMsg('登録エラー: ' + error.message)
       } else {
-        alert('アカウントを作成しました！トップページへ移動します。')
+        toast.success('アカウントを作成しました！') // ★ 変更
         router.push('/')
         router.refresh()
       }

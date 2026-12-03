@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { Navbar } from '@/components/navbar'
+import { Toaster } from '@/components/ui/sonner' // ★ 追加
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -16,22 +17,22 @@ export default function RootLayout({
   return (
     <html lang="ja">
       <body className="min-h-screen flex flex-col bg-muted/30 font-sans text-foreground antialiased">
-        {/* ログイン中のみ表示される共通ナビゲーションバー */}
         <Suspense fallback={null}>
           <Navbar />
         </Suspense>
 
-        {/* 各ページ本体 */}
         <div className="flex-1">
           {children}
         </div>
 
-        {/* シンプルなフッター */}
         <footer className="border-t bg-background mt-12">
           <div className="max-w-6xl mx-auto px-4 py-6 text-center text-xs text-muted-foreground">
             © 2026 飲食店シフト管理システム
           </div>
         </footer>
+
+        {/* ★ トースト通知の表示領域を追加 */}
+        <Toaster position="bottom-right" richColors />
       </body>
     </html>
   )

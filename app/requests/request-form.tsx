@@ -1,5 +1,7 @@
 'use client'
 
+// 先頭に追加
+import { toast } from 'sonner'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { submitWeekRequests } from './actions'
@@ -86,9 +88,9 @@ export function RequestForm({
         .filter((d) => d.mode !== 'off')
         .map((d) => ({ date: d.date, start_time: d.start, end_time: d.end, note: d.note }))
       await submitWeekRequests(dates, items)
-      alert('希望シフトを提出しました！')
+      toast.success('希望シフトを提出しました！') // ★ 変更
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : '送信に失敗しました')
+      toast.error(err instanceof Error ? err.message : '送信に失敗しました') // ★ 変更
     } finally {
       setLoading(false)
     }
@@ -172,14 +174,14 @@ export function RequestForm({
                     type="time"
                     value={day.start}
                     onChange={(e) => updateField(idx, 'start', e.target.value)}
-                    className="w-32 bg-background"
+                    className="w-32 min-w-0 bg-background"
                   />
                   <span className="text-sm text-muted-foreground">〜</span>
                   <Input
                     type="time"
                     value={day.end}
                     onChange={(e) => updateField(idx, 'end', e.target.value)}
-                    className="w-32 bg-background"
+                    className="w-32 min-w-0 bg-background"
                   />
                   <Input
                     type="text"

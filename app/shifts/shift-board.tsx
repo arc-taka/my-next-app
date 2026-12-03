@@ -1,5 +1,7 @@
 'use client'
 
+// 先頭に追加
+import { toast } from 'sonner'
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { DndContext, useDraggable, useDroppable, useSensor, useSensors, PointerSensor, type DragEndEvent } from '@dnd-kit/core'
@@ -19,6 +21,17 @@ import {
   Send,
   GripVertical,
 } from 'lucide-react'
+// インポートに追加
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 
 type Staff = { id: string; name: string; position: string; hourly_wage?: number }
 type Shift = {
@@ -138,6 +151,10 @@ export function ShiftBoard({
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
   const [shifts, setShifts] = useState<Shift[]>(initialShifts)
   const [loading, setLoading] = useState(false)
+  // ShiftBoard コンポーネント内の useState に以下2つを追加
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
+  const [isPublishDialogOpen, setIsPublishDialogOpen] = useState(false)
+
 
   type ShiftRequest = { id: string; user_id: string; date: string; start_time: string; end_time: string; note: string | null }
   const [requests, setRequests] = useState<ShiftRequest[]>(initialRequests)
@@ -288,7 +305,7 @@ export function ShiftBoard({
         await moveShift(shiftId, targetUserId, targetDate)
       }
     } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : '操作に失敗しました')
+      toast.error(e instanceof Error ? e.message : '操作に失敗しました') // ★ 変更
       window.location.reload()
     } finally {
       setLoading(false)
@@ -296,18 +313,27 @@ export function ShiftBoard({
   }
 
   const handleDelete = async (shiftId: string) => {
-    if (!confirm('このシフトを削除しますか？')) return
-    setShifts((prev) => prev.filter((s) => s.id !== shiftId))
-    await deleteShift(shiftId)
+    try {
+      await deleteShift(shiftId)
+      setShifts((prev) => prev.filter((s) => s.id !== shiftId))
+      toast.success('シフトを削除しました')
+    } catch (error) {
+      toast.error('シフトの削除に失敗しました')
+    }
   }
 
   const handlePublish = async () => {
-    if (!confirm('この週のシフトをスタッフに公開しますか？')) return
     setLoading(true)
-    await publishWeekShifts(dates)
-    setShifts((prev) => prev.map((s) => ({ ...s, is_published: true })))
-    setLoading(false)
-    alert('シフトを公開しました！')
+    try {
+      await publishWeekShifts(dates)
+      // ★ 画面上のシフト枠も即座に「公開済み（青色）」へ切り替える
+      setShifts((prev) => prev.map((s) => ({ ...s, is_published: true })))
+      toast.success('この週のシフトを公開しました！')
+    } catch (error) {
+      toast.error('シフトの公開に失敗しました')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -344,7 +370,7 @@ export function ShiftBoard({
             </div>
 
             {isAdmin && (
-              <Button size="sm" onClick={handlePublish} disabled={loading}>
+              <Button size="sm" onClick={() => setIsPublishDialogOpen(true)} disabled={loading}>
                 <Send className="size-4 mr-1.5" />
                 この週のシフトを公開する
               </Button>
@@ -491,7 +517,7 @@ export function ShiftBoard({
                                   {isAdmin && (
                                     <button
                                       type="button"
-                                      onClick={() => handleDelete(shift.id)}
+                                      onClick={() => setDeleteTargetId(shift.id)}
                                       aria-label="シフトを削除"
                                       className="p-0.5 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
                                     >
@@ -574,24 +600,27 @@ export function ShiftBoard({
 
       {/* シフト編集モーダル */}
       <Dialog open={!!editingShift} onOpenChange={(open) => !open && setEditingShift(null)}>
-        <DialogContent className="sm:max-w-[425px]">
+        <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[425px] rounded-lg">
           <DialogHeader>
             <DialogTitle>シフト時間の編集</DialogTitle>
           </DialogHeader>
           {editingShift && (
             <form onSubmit={handleSaveEdit} className="space-y-4 pt-2">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
+              {/* ① スマホ（sm未満）は縦1列、PC以上は2列にして重なりを防止 */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5 min-w-0">
                   <label className="text-xs font-medium text-muted-foreground">開始時間</label>
+                  {/* ② iOS Safari の時間入力はみ出し防止のため min-w-0 w-full を指定 */}
                   <Input
                     type="time"
                     value={editingShift.start_time.slice(0, 5)}
                     onChange={(e) =>
                       setEditingShift({ ...editingShift, start_time: e.target.value })
                     }
+                    className="min-w-0 w-full"
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 min-w-0">
                   <label className="text-xs font-medium text-muted-foreground">
                     終了時間
                     {editingShift.end_time.slice(0, 5) <=
@@ -607,6 +636,7 @@ export function ShiftBoard({
                     onChange={(e) =>
                       setEditingShift({ ...editingShift, end_time: e.target.value })
                     }
+                    className="min-w-0 w-full"
                   />
                 </div>
               </div>
@@ -619,9 +649,10 @@ export function ShiftBoard({
                   onChange={(e) =>
                     setEditingShift({ ...editingShift, position: e.target.value })
                   }
+                  className="w-full"
                 />
               </div>
-              <DialogFooter className="pt-2">
+              <DialogFooter className="pt-2 gap-2">
                 <Button
                   type="button"
                   variant="outline"
@@ -637,6 +668,60 @@ export function ShiftBoard({
           )}
         </DialogContent>
       </Dialog>
+            {/* 1. シフト削除の確認ダイアログ */}
+      <AlertDialog
+        open={!!deleteTargetId}
+        onOpenChange={(open) => !open && setDeleteTargetId(null)}
+      >
+        <AlertDialogContent className="w-[calc(100vw-2rem)] sm:max-w-[400px] rounded-lg">
+          <AlertDialogHeader>
+            <AlertDialogTitle>このシフトを削除しますか？</AlertDialogTitle>
+            <AlertDialogDescription>
+              削除したシフト枠は元に戻せません。必要に応じて再度ドラッグ＆ドロップで配置してください。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>キャンセル</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (deleteTargetId) {
+                  handleDelete(deleteTargetId)
+                  setDeleteTargetId(null)
+                }
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              削除する
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* 2. シフト公開の確認ダイアログ */}
+      <AlertDialog
+        open={isPublishDialogOpen}
+        onOpenChange={setIsPublishDialogOpen}
+      >
+        <AlertDialogContent className="w-[calc(100vw-2rem)] sm:max-w-[420px] rounded-lg">
+          <AlertDialogHeader>
+            <AlertDialogTitle>この週のシフトを公開しますか？</AlertDialogTitle>
+            <AlertDialogDescription>
+              公開すると、すべてのスタッフが週間シフト表から自分の確定シフトを確認できるようになります。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>キャンセル</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                handlePublish()
+                setIsPublishDialogOpen(false)
+              }}
+            >
+              公開する
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </DndContext>
   )
 }
