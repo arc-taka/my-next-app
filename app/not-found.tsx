@@ -1,18 +1,27 @@
 import Link from 'next/link'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { buttonVariants } from '@/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
 import { FileQuestion, Home } from 'lucide-react'
 
 export default function NotFound() {
   return (
-    <main className="p-4 max-w-md mx-auto mt-12">
-      <Card className="text-center">
-        <CardHeader>
-          <div className="mx-auto bg-muted p-3 rounded-full w-fit mb-2">
-            <FileQuestion className="h-8 w-8 text-muted-foreground" />
+    <main className="min-h-[calc(100vh-12rem)] flex items-center justify-center px-4 py-8">
+      <Card className="w-full max-w-md text-center shadow-xs">
+        <CardHeader className="space-y-2">
+          <div className="mx-auto bg-primary/10 text-primary p-3 rounded-xl w-fit mb-1">
+            <FileQuestion className="size-8" />
           </div>
-          <CardTitle className="text-3xl font-extrabold">404</CardTitle>
-          <CardDescription className="text-base font-medium text-foreground">
+          <CardTitle className="text-3xl font-extrabold tracking-tight">
+            404
+          </CardTitle>
+          <CardDescription className="text-base font-semibold text-foreground">
             ページが見つかりません
           </CardDescription>
         </CardHeader>
@@ -23,12 +32,10 @@ export default function NotFound() {
           </p>
         </CardContent>
 
-        <CardFooter className="justify-center">
-          <Link href="/">
-            <Button>
-              <Home className="h-4 w-4 mr-2" />
-              トップページへ戻る
-            </Button>
+        <CardFooter className="justify-center pt-2">
+          <Link href="/" className={buttonVariants()}>
+            <Home className="size-4 mr-1.5" />
+            トップページへ戻る
           </Link>
         </CardFooter>
       </Card>

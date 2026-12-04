@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { Navbar } from '@/components/navbar'
+import { NavbarWrapper } from '@/components/navbar-wrapper'
 import { Toaster } from '@/components/ui/sonner' // ★ 追加
 import './globals.css'
 
@@ -18,7 +19,9 @@ export default function RootLayout({
     <html lang="ja">
       <body className="min-h-screen flex flex-col bg-muted/30 font-sans text-foreground antialiased">
         <Suspense fallback={null}>
-          <Navbar />
+          <NavbarWrapper>
+            <Navbar />
+          </NavbarWrapper>
         </Suspense>
 
         <div className="flex-1">

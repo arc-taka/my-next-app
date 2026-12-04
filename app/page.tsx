@@ -14,6 +14,9 @@ import {
   Clock,
   Users,
   LayoutGrid,
+  Timer,
+  ClipboardCheck,
+  FileSpreadsheet,
   ArrowRight,
   Loader2,
 } from 'lucide-react'
@@ -35,13 +38,14 @@ async function DashboardContent() {
         </h1>
         <p className="text-sm text-muted-foreground">
           {isAdmin
-            ? '店長アカウントでログイン中です。シフトの作成・公開やフロア・スタッフ管理が行えます。'
-            : 'スタッフアカウントでログイン中です。確定シフトの確認や希望シフトの提出、フロア状況の確認が行えます。'}
+            ? '店長アカウントでログイン中です。シフトの作成・公開やフロア・スタッフ管理、勤怠の集計が行えます。'
+            : 'スタッフアカウントでログイン中です。確定シフトの確認や希望シフトの提出、勤怠履歴の確認が行えます。'}
         </p>
       </div>
 
-      {/* 4カード対応レスポンシブグリッド */}
+      {/* 4列レスポンシブグリッド（2行目に勤怠系カードを配置） */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* 1行目：既存の4カード */}
         <Link href="/shifts" className="group block">
           <Card className="h-full transition-all group-hover:border-primary/50 group-hover:shadow-sm">
             <CardHeader className="space-y-3">
@@ -107,12 +111,68 @@ async function DashboardContent() {
               <CardTitle className="text-lg">スタッフ管理</CardTitle>
               <CardDescription className="leading-relaxed">
                 {isAdmin
-                  ? 'スタッフの担当ポジション・時給・管理者権限を編集します。'
+                  ? 'スタッフの担当ポジション・時給・打刻PIN・管理者権限を編集します。'
                   : '店舗のスタッフ一覧と担当ポジションを確認できます。'}
               </CardDescription>
             </CardHeader>
           </Card>
         </Link>
+
+        {/* 2行目：勤怠系カード */}
+        <Link href="/kiosk" className="group block">
+          <Card className="h-full transition-all group-hover:border-primary/50 group-hover:shadow-sm">
+            <CardHeader className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="size-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                  <Timer className="size-5" />
+                </div>
+                <ArrowRight className="size-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-1 transition-all" />
+              </div>
+              <CardTitle className="text-lg">勤怠タイムレコーダー</CardTitle>
+              <CardDescription className="leading-relaxed">
+                店舗タブレット用の打刻画面です。PINコードで出勤・休憩・退勤を記録します。
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        </Link>
+
+        <Link href="/attendance" className="group block">
+          <Card className="h-full transition-all group-hover:border-primary/50 group-hover:shadow-sm">
+            <CardHeader className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="size-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                  <ClipboardCheck className="size-5" />
+                </div>
+                <ArrowRight className="size-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-1 transition-all" />
+              </div>
+              <CardTitle className="text-lg">勤怠実績・打刻修正</CardTitle>
+              <CardDescription className="leading-relaxed">
+                {isAdmin
+                  ? '日別の打刻履歴と実働時間の確認、打刻漏れ・ミスの修正が行えます。'
+                  : '日別の打刻履歴と自分の実働時間を確認できます。'}
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        </Link>
+
+        {isAdmin && (
+          <Link href="/attendance/monthly" className="group block">
+            <Card className="h-full transition-all group-hover:border-primary/50 group-hover:shadow-sm">
+              <CardHeader className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="size-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                    <FileSpreadsheet className="size-5" />
+                  </div>
+                  <ArrowRight className="size-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-1 transition-all" />
+                </div>
+                <CardTitle className="text-lg">月次勤怠集計・CSV</CardTitle>
+                <CardDescription className="leading-relaxed">
+                  深夜割増を含む月間の労働時間・給与見込を集計し、CSVで出力します。
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          </Link>
+        )}
       </div>
     </main>
   )

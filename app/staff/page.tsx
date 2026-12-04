@@ -29,10 +29,10 @@ async function StaffContent() {
 
   const isAdmin = myProfile?.role === 'admin'
 
-  // 3. 全スタッフ一覧を取得
+  // 3. 全スタッフ一覧を取得（pin_code を追加）
   const { data: profiles } = await supabase
     .from('profiles')
-    .select('id, name, role, position, hourly_wage')
+    .select('id, name, role, position, hourly_wage, pin_code')
     .order('created_at', { ascending: true })
 
   const formattedProfiles: Profile[] = (profiles ?? []).map((p) => ({
@@ -41,6 +41,8 @@ async function StaffContent() {
     role: p.role === 'admin' ? 'admin' : 'staff',
     position: p.position ?? 'ホール',
     hourly_wage: isAdmin ? (p.hourly_wage ?? 1200) : 0,
+    // 店長のみ実際のPINを渡し、一般スタッフにはマスクして渡す
+    pin_code: isAdmin ? (p.pin_code ?? '0000') : '****',
   }))
 
   return (
