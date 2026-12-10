@@ -6,8 +6,8 @@ import { Toaster } from '@/components/ui/sonner' // ★ 追加
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'シフト管理システム',
-  description: 'Next.js 16 + Supabase で構築した飲食店向けシフト管理アプリ',
+  title: '店舗管理システム',
+  description: 'Next.js 16 + Supabase で構築した飲食店向け店舗管理アプリ',
 }
 
 export default function RootLayout({
@@ -30,7 +30,7 @@ export default function RootLayout({
 
         <footer className="border-t bg-background mt-12">
           <div className="max-w-6xl mx-auto px-4 py-6 text-center text-xs text-muted-foreground">
-            © 2026 飲食店シフト管理システム
+            © 2026 飲食店向け店舗管理システム
           </div>
         </footer>
 

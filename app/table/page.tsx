@@ -46,6 +46,30 @@ const mapRowToTable = (row: any): TableItem => ({
 
 export default function TableManagementPage() {
   const [tables, setTables] = useState<TableItem[]>([]);
+
+  // ▼▼▼ ここから追加 ▼▼▼
+  // 着席中テーブルのセッション情報（table_id をキーにして保持）
+  const [sessionsByTableId, setSessionsByTableId] = useState<
+    Record<string, { id: string; session_token: string }>
+  >({});
+
+  // アクティブなセッション一覧を取得
+  const fetchActiveSessions = async () => {
+    const { data } = await supabase
+      .from("table_sessions")
+      .select("id, table_id, session_token")
+      .eq("status", "active");
+
+    if (data) {
+      const map: Record<string, { id: string; session_token: string }> = {};
+      data.forEach((s) => {
+        map[s.table_id] = { id: s.id, session_token: s.session_token };
+      });
+      setSessionsByTableId(map);
+    }
+  };
+  // ▲▲▲ ここまで追加 ▲▲▲
+
   // DBから全テーブルを取得する関数
   const fetchTables = async () => {
     const { data } = await supabase
@@ -57,6 +81,7 @@ export default function TableManagementPage() {
 
   useEffect(() => {
     fetchTables();
+    fetchActiveSessions(); // ← この1行を追加！
 
     // Supabaseのリアルタイム変更を監視して自動更新
     const channel = supabase
@@ -167,9 +192,9 @@ export default function TableManagementPage() {
   };
 
   // 4. 着席確定のDB保存
-  const handleSeat = async (guests: number, limit: number, staff: string, memo: string) => {
-    if (!selectedTableId) return;
-    const nowTime = Date.now();
+    const handleSeat = async (guests: number, limit: number, staff: string, memo: string) => {
+    if (!selectedTableId) return
+    const nowTime = Date.now()
     const updates = {
       status: "occupied",
       seated_at: nowTime,
@@ -177,46 +202,119 @@ export default function TableManagementPage() {
       limit_minutes: limit,
       staff,
       memo: memo || null,
-    };
+    }
 
+    // 1. 既存のテーブル状態更新
     setTables((prev) =>
       prev.map((t) =>
         t.id === selectedTableId
           ? { ...t, status: "occupied", seatedAt: nowTime, guests, limitMinutes: limit, staff, memo }
           : t
       )
-    );
-    setSelectedTableId(null);
-    await supabase.from("restaurant_tables").update(updates).eq("id", selectedTableId);
-  };
+    )
+    await supabase.from("restaurant_tables").update(updates).eq("id", selectedTableId)
+
+    // 2. ★追加：新しいテーブルセッション（QRトークン）を発行
+    // （念のため古い未終了セッションがあれば閉じる）
+    await supabase
+      .from("table_sessions")
+      .update({ status: "closed", closed_at: new Date().toISOString() })
+      .eq("table_id", selectedTableId)
+      .neq("status", "closed")
+
+    const { data: newSession } = await supabase
+      .from("table_sessions")
+      .insert({
+        table_id: selectedTableId,
+        guest_count: guests,
+        status: "active",
+      })
+      .select("id, table_id, session_token")
+      .single()
+
+    if (newSession) {
+      setSessionsByTableId((prev) => ({
+        ...prev,
+        [selectedTableId]: { id: newSession.id, session_token: newSession.session_token },
+      }))
+    }
+    // ※QRコードをすぐ見せたい場合は、ここで setSelectedTableId(null) を呼ばずモーダルを開いたままにするのも便利です！
+    //setSelectedTableId(null);
+  }
 
   // 5. お会計のDB保存
   const handleCheckout = async () => {
-    if (!selectedTableId) return;
+    if (!selectedTableId) return
+    const activeSession = sessionsByTableId[selectedTableId]
+
     setTables((prev) =>
       prev.map((t) => (t.id === selectedTableId ? { ...t, status: "cleaning", seatedAt: null } : t))
-    );
-    setSelectedTableId(null);
+    )
+    setSelectedTableId(null)
+
     await supabase
       .from("restaurant_tables")
       .update({ status: "cleaning", seated_at: null })
-      .eq("id", selectedTableId);
-  };
+      .eq("id", selectedTableId)
 
-  // 6. 片付け完了のDB保存
+    // ★追加：セッションを終了し、過去のQRコードからの追加注文をブロック
+    if (activeSession) {
+      await supabase
+        .from("table_sessions")
+        .update({
+          status: "closed",
+          closed_at: new Date().toISOString(),
+          is_calling: false,
+        })
+        .eq("id", activeSession.id)
+
+      setSessionsByTableId((prev) => {
+        const next = { ...prev }
+        delete next[selectedTableId]
+        return next
+      })
+    }
+  }
+
+  // 6. 片付け完了のDB保存（滞在制限時間も席タイプ別の初期値にリセット）
   const handleCleanComplete = async () => {
     if (!selectedTableId) return;
+
+    const target = tables.find((t) => t.id === selectedTableId);
+    const defaultLimits: Record<TableShape, number> = {
+      counter: 60,
+      table2: 60,
+      table4: 60,
+    };
+    const defaultLimit = target ? defaultLimits[target.shape] : 90;
+
     setTables((prev) =>
       prev.map((t) =>
         t.id === selectedTableId
-          ? { ...t, status: "available", seatedAt: null, guests: undefined, staff: undefined, memo: undefined }
+          ? {
+              ...t,
+              status: "available",
+              seatedAt: null,
+              limitMinutes: defaultLimit,
+              guests: undefined,
+              staff: undefined,
+              memo: undefined,
+            }
           : t
       )
     );
     setSelectedTableId(null);
+
     await supabase
       .from("restaurant_tables")
-      .update({ status: "available", seated_at: null, guests: null, staff: null, memo: null })
+      .update({
+        status: "available",
+        seated_at: null,
+        limit_minutes: defaultLimit,
+        guests: null,
+        staff: null,
+        memo: null,
+      })
       .eq("id", selectedTableId);
   };
 
@@ -443,6 +541,7 @@ export default function TableManagementPage() {
       {selectedTable && (
         <TableActionModal
           table={selectedTable}
+          activeSession={selectedTable ? sessionsByTableId[selectedTable.id] ?? null : null}
           onClose={() => setSelectedTableId(null)}
           onSeat={handleSeat}
           onCheckout={handleCheckout}

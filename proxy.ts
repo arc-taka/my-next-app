@@ -32,8 +32,12 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  // 未ログインで /login 以外にアクセスしたらログイン画面へリダイレクト
-  if (!user && !request.nextUrl.pathname.startsWith('/login')) {
+  // 未ログインで /login と /order 以外にアクセスしたらログイン画面へリダイレクト
+  if (
+    !user &&
+    !request.nextUrl.pathname.startsWith('/login') &&
+    !request.nextUrl.pathname.startsWith('/order')
+  ) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     return NextResponse.redirect(url)

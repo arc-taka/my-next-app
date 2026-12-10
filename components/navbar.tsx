@@ -21,6 +21,8 @@ import {
   ChevronDown,
   LogOut,
   UtensilsCrossed,
+  ChefHat,
+  BookOpen,
 } from 'lucide-react'
 
 export async function Navbar() {
@@ -41,7 +43,7 @@ export async function Navbar() {
             <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10">
               <UtensilsCrossed className="size-4 text-primary" />
             </div>
-            <span>シフト管理</span>
+            <span>店舗管理</span>
           </Link>
 
           {/* メニューリンク（Base UI 対応 DropdownMenu） */}
@@ -90,14 +92,34 @@ export async function Navbar() {
               </DropdownMenuContent>
             </DropdownMenu>
 
-            {/* ③ フロア管理 */}
-            <Link
-              href="/table"
-              className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <LayoutGrid className="size-4" />
-              <span>フロア管理</span>
-            </Link>
+            {/* ③ 店舗・オーダー関連ドロップダウン（フロア・キッチン・メニューを統合） */}
+            <DropdownMenu>
+              <DropdownMenuTrigger className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground outline-none cursor-pointer">
+                <LayoutGrid className="size-4" />
+                <span>オーダー・フロア</span>
+                <ChevronDown className="size-3.5 opacity-70" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-52">
+                <DropdownMenuItem render={<Link href="/table" />} className="flex items-center gap-2 cursor-pointer">
+                  <LayoutGrid className="size-4 text-muted-foreground" />
+                  <span>フロア・テーブル管理</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem render={<Link href="/kitchen" />} className="flex items-center gap-2 cursor-pointer">
+                  <ChefHat className="size-4 text-muted-foreground" />
+                  <span>キッチンモニター</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem render={<Link href="/menu" />} className="flex items-center gap-2 cursor-pointer">
+                  <BookOpen className="size-4 text-muted-foreground" />
+                  <span>メニュー・在庫管理</span>
+                </DropdownMenuItem>
+                {isAdmin && (
+                  <DropdownMenuItem render={<Link href="/sales" />} className="flex items-center gap-2 cursor-pointer">
+                    <FileSpreadsheet className="size-4 text-muted-foreground" />
+                    <span>日次・月次売上集計</span>
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
 
             {/* ④ スタッフ管理 */}
             <Link

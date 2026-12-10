@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
+// app/attendance/monthly/monthly-board.tsx の追加・変更箇所
+import { LaborCostChart } from './labor-cost-chart'
 import {
   Table,
   TableBody,
@@ -49,11 +51,20 @@ function formatDecimalHours(minutes: number): string {
   return (minutes / 60).toFixed(2)
 }
 
+export type DailyCostPoint = {
+  date: string
+  dayLabel: string
+  scheduledCost: number
+  actualCost: number
+}
+
 export function MonthlyBoard({
   summaries,
+  dailyCharts,
   targetMonth,
 }: {
   summaries: MonthlyStaffSummary[]
+  dailyCharts: DailyCostPoint[]
   targetMonth: string
 }) {
   const router = useRouter()
@@ -200,6 +211,9 @@ export function MonthlyBoard({
         </span>
       </div>
 
+      {/* ▼ ここに予実比較グラフを追加します */}
+      <LaborCostChart dailyCharts={dailyCharts} />
+      
       {/* ① スマホ表示（md未満）：カード形式 */}
       <div className="space-y-3 md:hidden">
         {summaries.map((s) => (

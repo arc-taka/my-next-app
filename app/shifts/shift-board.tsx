@@ -448,11 +448,14 @@ export function ShiftBoard({
                             (r) => r.user_id === staff.id && r.date === date
                           )
                           if (!req) return null
+
+                          const timeInfo = formatShiftTime(req.start_time, req.end_time)
+
                           return (
                             <div className="mb-1.5 px-2 py-1.5 rounded-md bg-emerald-50/80 border border-emerald-200/80 text-[11px] text-emerald-900">
                               <div className="flex items-center justify-between gap-1">
                                 <span className="font-medium">
-                                  希望: {req.start_time.slice(0, 5)}-{req.end_time.slice(0, 5)}
+                                  希望: {timeInfo.label} ({timeInfo.hours}h)
                                 </span>
                                 {isAdmin && (
                                   <button

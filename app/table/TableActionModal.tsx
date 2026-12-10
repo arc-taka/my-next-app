@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react'
 import { TableItem } from './DraggableTable'
+import { OrderSessionPanel } from './OrderSessionPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -32,6 +33,7 @@ import {
 
 type Props = {
   table: TableItem
+  activeSession?: { id: string; session_token: string } | null
   onClose: () => void
   onSeat: (guests: number, limit: number, staff: string, memo: string) => void
   onCheckout: () => void
@@ -41,6 +43,7 @@ type Props = {
 
 export function TableActionModal({
   table,
+  activeSession,
   onClose,
   onSeat,
   onCheckout,
@@ -54,7 +57,7 @@ export function TableActionModal({
 
   return (
     <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[440px]">
+      <DialogContent className="sm:max-w-[440px] max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg">
             <span>{table.name}</span>
@@ -216,6 +219,14 @@ export function TableActionModal({
                     </div>
                   </div>
 
+                  {/* ★追加：QRコード＆現在の注文明細・合計金額パネル */}
+                  {activeSession && (
+                    <OrderSessionPanel
+                      sessionId={activeSession.id}
+                      sessionToken={activeSession.session_token}
+                    />
+                  )}
+
                   {/* 滞在時間の調整・延長ボタン */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-medium text-muted-foreground">
@@ -286,3 +297,4 @@ export function TableActionModal({
     </Dialog>
   )
 }
+

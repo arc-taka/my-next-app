@@ -19,18 +19,12 @@ function getBusinessDateJST(cutoffHour = 5): string {
   return jstTime.toISOString().split('T')[0]
 }
 
-// 営業日（YYYY-MM-DD）と時刻文字列（HH:mm:ss または HH:mm）を JST のエポックミリ秒に変換
-function parseShiftTimestampJST(businessDate: string, timeStr: string, cutoffHour = 5): number {
+// 営業日（YYYY-MM-DD）と時刻文字列（HH:mm）を JST のエポックミリ秒に変換（cutoffHour不要）
+function parseShiftTimestampJST(businessDate: string, timeStr: string): number {
   const [hStr, mStr] = timeStr.split(':')
-  const hour = Number(hStr)
-  const minute = Number(mStr)
-
-  const base = new Date(`${businessDate}T00:00:00+09:00`)
-  if (hour < cutoffHour) {
-    base.setDate(base.getDate() + 1)
-  }
-  base.setHours(hour, minute, 0, 0)
-  return base.getTime()
+  const hh = String(Number(hStr)).padStart(2, '0')
+  const mi = String(Number(mStr)).padStart(2, '0')
+  return new Date(`${businessDate}T${hh}:${mi}:00+09:00`).getTime()
 }
 
 // ログ配列から実働時間（分）とアラートを算出
@@ -139,21 +133,30 @@ async function AttendanceContent({
       const startHHMM = String(firstShift.start_time).slice(0, 5)
       const endHHMM = String(lastShift.end_time).slice(0, 5)
 
-      // 複数シフトがある場合は「11:00-14:00 / 17:00-22:00」のように表示
+      // 複数シフトがある場合は「11:00〜14:00 / 17:00〜翌05:00」のように表示
       const rangeLabel = staffShifts
-        .map((s) => `${String(s.start_time).slice(0, 5)}〜${String(s.end_time).slice(0, 5)}`)
+        .map((s) => {
+          const startStr = String(s.start_time).slice(0, 5)
+          const endStr = String(s.end_time).slice(0, 5)
+
+          const sStart = parseShiftTimestampJST(targetDate, startStr)
+          const sEnd = parseShiftTimestampJST(targetDate, endStr)
+          const isNextDay = sEnd <= sStart
+
+          return `${startStr}〜${isNextDay ? '翌' : ''}${endStr}`
+        })
         .join(' / ')
 
-      const schedStartMs = parseShiftTimestampJST(targetDate, startHHMM, 5)
-      let schedEndMs = parseShiftTimestampJST(targetDate, endHHMM, 5)
+      const schedStartMs = parseShiftTimestampJST(targetDate, startHHMM)
+      let schedEndMs = parseShiftTimestampJST(targetDate, endHHMM)
       if (schedEndMs <= schedStartMs) {
         schedEndMs += 24 * 60 * 60 * 1000
       }
 
       // 予定合計時間（分）
       const scheduledMinutes = staffShifts.reduce((sum, s) => {
-        const sStart = parseShiftTimestampJST(targetDate, String(s.start_time).slice(0, 5), 5)
-        let sEnd = parseShiftTimestampJST(targetDate, String(s.end_time).slice(0, 5), 5)
+        const sStart = parseShiftTimestampJST(targetDate, String(s.start_time).slice(0, 5))
+        let sEnd = parseShiftTimestampJST(targetDate, String(s.end_time).slice(0, 5))
         if (sEnd <= sStart) sEnd += 24 * 60 * 60 * 1000
         return sum + Math.max(0, Math.floor((sEnd - sStart) / 60000))
       }, 0)

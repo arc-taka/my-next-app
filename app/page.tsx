@@ -19,6 +19,8 @@ import {
   FileSpreadsheet,
   ArrowRight,
   Loader2,
+  ChefHat,         // ← 追加
+  UtensilsCrossed, // ← 追加
 } from 'lucide-react'
 
 async function DashboardContent() {
@@ -38,14 +40,87 @@ async function DashboardContent() {
         </h1>
         <p className="text-sm text-muted-foreground">
           {isAdmin
-            ? '店長アカウントでログイン中です。シフトの作成・公開やフロア・スタッフ管理、勤怠の集計が行えます。'
-            : 'スタッフアカウントでログイン中です。確定シフトの確認や希望シフトの提出、勤怠履歴の確認が行えます。'}
+            ? '店長アカウントでログイン中です。シフトの作成・公開やフロア・オーダー・メニュー・勤怠の管理が行えます。'
+            : 'スタッフアカウントでログイン中です。確定シフトの確認やフロア・キッチン業務、打刻履歴の確認が行えます。'}
         </p>
       </div>
 
-      {/* 4列レスポンシブグリッド（2行目に勤怠系カードを配置） */}
+      {/* 4列レスポンシブグリッド */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* 1行目：既存の4カード */}
+        {/* 1行目：店舗オペレーション（フロア・キッチン・メニュー・スタッフ） */}
+        <Link href="/table" className="group block">
+          <Card className="h-full transition-all group-hover:border-primary/50 group-hover:shadow-sm">
+            <CardHeader className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="size-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                  <LayoutGrid className="size-5" />
+                </div>
+                <ArrowRight className="size-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-1 transition-all" />
+              </div>
+              <CardTitle className="text-lg">フロア・テーブル管理</CardTitle>
+              <CardDescription className="leading-relaxed">
+                座席の空き状況や滞在時間、注文用QRコードの発行・お会計管理が行えます。
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        </Link>
+
+        <Link href="/kitchen" className="group block">
+          <Card className="h-full transition-all group-hover:border-primary/50 group-hover:shadow-sm">
+            <CardHeader className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="size-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                  <ChefHat className="size-5" />
+                </div>
+                <ArrowRight className="size-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-1 transition-all" />
+              </div>
+              <CardTitle className="text-lg">キッチンモニター</CardTitle>
+              <CardDescription className="leading-relaxed">
+                テーブルからの新規注文をリアルタイムで受信し、調理・提供状況を管理します。
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        </Link>
+
+        <Link href="/menu" className="group block">
+          <Card className="h-full transition-all group-hover:border-primary/50 group-hover:shadow-sm">
+            <CardHeader className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="size-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                  <UtensilsCrossed className="size-5" />
+                </div>
+                <ArrowRight className="size-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-1 transition-all" />
+              </div>
+              <CardTitle className="text-lg">メニュー・在庫管理</CardTitle>
+              <CardDescription className="leading-relaxed">
+                {isAdmin
+                  ? '商品の追加・価格変更や、営業中の売り切れステータスをワンタップで切り替えます。'
+                  : 'メニュー一覧の確認と、営業中の売り切れステータスの切り替えが行えます。'}
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        </Link>
+
+        <Link href="/staff" className="group block">
+          <Card className="h-full transition-all group-hover:border-primary/50 group-hover:shadow-sm">
+            <CardHeader className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="size-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                  <Users className="size-5" />
+                </div>
+                <ArrowRight className="size-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-1 transition-all" />
+              </div>
+              <CardTitle className="text-lg">スタッフ管理</CardTitle>
+              <CardDescription className="leading-relaxed">
+                {isAdmin
+                  ? 'スタッフの担当ポジション・時給・打刻PIN・管理者権限を編集します。'
+                  : '店舗のスタッフ一覧と担当ポジションを確認できます。'}
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        </Link>
+
+        {/* 2行目：シフト管理系 */}
         <Link href="/shifts" className="group block">
           <Card className="h-full transition-all group-hover:border-primary/50 group-hover:shadow-sm">
             <CardHeader className="space-y-3">
@@ -82,43 +157,7 @@ async function DashboardContent() {
           </Card>
         </Link>
 
-        <Link href="/table" className="group block">
-          <Card className="h-full transition-all group-hover:border-primary/50 group-hover:shadow-sm">
-            <CardHeader className="space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="size-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-                  <LayoutGrid className="size-5" />
-                </div>
-                <ArrowRight className="size-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-1 transition-all" />
-              </div>
-              <CardTitle className="text-lg">フロア・テーブル管理</CardTitle>
-              <CardDescription className="leading-relaxed">
-                座席の空き状況や滞在時間の管理、座席レイアウトの編集が行えます。
-              </CardDescription>
-            </CardHeader>
-          </Card>
-        </Link>
-
-        <Link href="/staff" className="group block">
-          <Card className="h-full transition-all group-hover:border-primary/50 group-hover:shadow-sm">
-            <CardHeader className="space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="size-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-                  <Users className="size-5" />
-                </div>
-                <ArrowRight className="size-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-1 transition-all" />
-              </div>
-              <CardTitle className="text-lg">スタッフ管理</CardTitle>
-              <CardDescription className="leading-relaxed">
-                {isAdmin
-                  ? 'スタッフの担当ポジション・時給・打刻PIN・管理者権限を編集します。'
-                  : '店舗のスタッフ一覧と担当ポジションを確認できます。'}
-              </CardDescription>
-            </CardHeader>
-          </Card>
-        </Link>
-
-        {/* 2行目：勤怠系カード */}
+        {/* 3行目：勤怠管理系 */}
         <Link href="/kiosk" className="group block">
           <Card className="h-full transition-all group-hover:border-primary/50 group-hover:shadow-sm">
             <CardHeader className="space-y-3">

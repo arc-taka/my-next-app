@@ -77,7 +77,7 @@ export default function LoginPage() {
             <UtensilsCrossed className="size-6 text-primary" />
           </div>
           <span className="font-bold text-xl tracking-tight text-foreground">
-            シフト管理
+            店舗管理
           </span>
         </div>
 
