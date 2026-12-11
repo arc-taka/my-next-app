@@ -248,6 +248,20 @@ export function OrderClient({
   }, [])
   // ▲▲▲ ここまで貼り付け ▲▲▲
 
+  // オーダー画面表示中はページ全体（html/body）の背景もダーク色に揃える（スクロール時の白抜け防止）
+  useEffect(() => {
+    const prevHtmlBg = document.documentElement.style.backgroundColor
+    const prevBodyBg = document.body.style.backgroundColor
+
+    document.documentElement.style.backgroundColor = '#09090b' // zinc-950
+    document.body.style.backgroundColor = '#09090b'
+
+    return () => {
+      document.documentElement.style.backgroundColor = prevHtmlBg
+      document.body.style.backgroundColor = prevBodyBg
+    }
+  }, [])
+
   const [isCallingStaff, setIsCallingStaff] = useState(false)
   const [callCompleted, setCallCompleted] = useState(false)
 
@@ -264,21 +278,28 @@ export function OrderClient({
   }
 
   return (
-    <div className="min-h-dvh bg-background pb-24">
+    <div className="min-h-screen w-full bg-zinc-950 text-zinc-100 pb-28">
       {/* ヘッダー固定 */}
-      <header className="sticky top-0 z-20 bg-background/95 backdrop-blur border-b">
+      <header className="sticky top-0 z-20 bg-zinc-950/95 backdrop-blur border-b border-zinc-800">
         <div className="max-w-lg sm:max-w-2xl mx-auto px-3 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Badge variant="secondary" className="text-sm font-bold px-2.5 py-0.5">
+            <Badge
+              variant="secondary"
+              className="text-sm font-bold px-2.5 py-0.5 bg-amber-500/15 text-amber-400 border border-amber-500/30"
+            >
               {tableName}
             </Badge>
-            <span className="text-xs text-muted-foreground">モバイルオーダー</span>
+            <span className="text-xs text-zinc-400">モバイルオーダー</span>
           </div>
 
           <Button
             variant={callCompleted ? 'default' : 'outline'}
             size="sm"
-            className="gap-1.5 text-xs"
+            className={`gap-1.5 text-xs ${
+              callCompleted
+                ? 'bg-amber-600 hover:bg-amber-500 text-zinc-950 font-bold'
+                : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800'
+            }`}
             disabled={isCallingStaff || isBilling}
             onClick={handleCallStaff}
           >
@@ -288,20 +309,27 @@ export function OrderClient({
         </div>
       </header>
 
-      {/* カテゴリタブ（商品が1つ以上あるカテゴリのみ表示） */}
-      <nav className="sticky top-[53px] z-10 bg-background border-b">
+      {/* カテゴリタブ */}
+      <nav className="sticky top-[53px] z-10 bg-zinc-950/95 backdrop-blur border-b border-zinc-800">
         <div className="max-w-lg sm:max-w-2xl mx-auto px-3 py-2 flex sm:flex-wrap gap-2 overflow-x-auto no-scrollbar">
-          {visibleCategories.map((cat) => (
-            <Button
-              key={cat.id}
-              size="sm"
-              variant={selectedCategory === cat.id ? 'default' : 'ghost'}
-              className="rounded-full shrink-0"
-              onClick={() => setSelectedCategory(cat.id)}
-            >
-              {cat.name}
-            </Button>
-          ))}
+          {visibleCategories.map((cat) => {
+            const isSelected = selectedCategory === cat.id
+            return (
+              <Button
+                key={cat.id}
+                size="sm"
+                variant={isSelected ? 'default' : 'ghost'}
+                className={`rounded-full shrink-0 ${
+                  isSelected
+                    ? 'bg-amber-600 hover:bg-amber-500 text-zinc-950 font-bold'
+                    : 'text-zinc-400 hover:bg-zinc-800/80 hover:text-zinc-100'
+                }`}
+                onClick={() => setSelectedCategory(cat.id)}
+              >
+                {cat.name}
+              </Button>
+            )
+          })}
         </div>
       </nav>
 
@@ -315,7 +343,7 @@ export function OrderClient({
           const isDrink = drinkCategoryIds.has(item.category_id)
 
           return (
-            <Card key={item.id} className="min-w-0 p-2.5 flex flex-col gap-2">
+            <Card key={item.id} className="min-w-0 p-2.5 flex flex-col gap-2 bg-zinc-900 border-zinc-800 text-zinc-100">
               <button
                 type="button"
                 className="w-full text-left space-y-2 focus:outline-none"
@@ -324,18 +352,25 @@ export function OrderClient({
                   setSelectedOptions([])
                 }}
               >
-                <div className="relative w-full aspect-[4/3] rounded-md overflow-hidden flex items-center justify-center bg-muted/30 border">
+                <div className="relative w-full aspect-[4/3] rounded-md overflow-hidden flex flex-col items-center justify-center bg-gradient-to-br from-zinc-800/80 to-zinc-950 border border-zinc-800/90">
                   {hasImage ? (
                     <img
                       src={item.image_url}
                       alt={item.name}
-                      className={`w-full h-full object-contain p-1 ${item.is_available === false ? 'opacity-50' : ''
-                        }`}
+                      className={`w-full h-full object-contain p-1 ${
+                        item.is_available === false ? 'opacity-50' : ''
+                      }`}
                     />
                   ) : isDrink ? (
-                    <CupSoda className="size-6 text-muted-foreground/35" />
+                    <>
+                      <CupSoda className="size-7 text-amber-500/40" />
+                      <span className="text-[10px] text-zinc-500 mt-1 tracking-wider">DRINK</span>
+                    </>
                   ) : (
-                    <UtensilsCrossed className="size-6 text-muted-foreground/35" />
+                    <>
+                      <UtensilsCrossed className="size-7 text-amber-500/40" />
+                      <span className="text-[10px] text-zinc-500 mt-1 tracking-wider">FOOD</span>
+                    </>
                   )}
                 </div>
 
@@ -343,7 +378,7 @@ export function OrderClient({
                   <h2 className="font-semibold text-sm leading-snug line-clamp-2 min-h-[2.5rem]">
                     {item.name}
                   </h2>
-                  <p className="text-[11px] leading-4 h-4 text-muted-foreground truncate">
+                  <p className="text-[11px] leading-4 h-4 text-zinc-400 truncate">
                     {item.description?.trim() || ''}
                   </p>
                 </div>
@@ -375,7 +410,7 @@ export function OrderClient({
                 ) : inCartQty === 0 ? (
                   <Button
                     size="sm"
-                    className="w-full h-8 text-xs"
+                    className="w-full h-8 text-xs bg-amber-600 hover:bg-amber-500 text-zinc-950 font-bold"
                     onClick={() => {
                       if ((item.option_presets?.length ?? 0) > 0) {
                         setOptionTargetItem(item)
@@ -388,7 +423,7 @@ export function OrderClient({
                     <Plus className="size-3.5 mr-1" /> 追加
                   </Button>
                 ) : (
-                  <div className="flex items-center justify-between bg-muted rounded-md p-1">
+                  <div className="flex items-center justify-between bg-zinc-800 rounded-md p-1">
                     <Button
                       size="icon"
                       variant="ghost"
@@ -422,41 +457,42 @@ export function OrderClient({
       </main>
 
       {/* 下部固定アクションバー */}
-      <div className="fixed bottom-0 inset-x-0 z-20 bg-background border-t p-3 safe-area-pb">
+      <div className="fixed bottom-0 inset-x-0 z-20 bg-zinc-950/95 backdrop-blur border-t border-zinc-800 p-3 safe-area-pb">
         <div className="max-w-lg sm:max-w-2xl mx-auto space-y-2">
-          {/* カートに商品があるときだけ未確定の案内を表示 */}
           {cartTotalCount > 0 && !isBilling && (
-            <p className="text-xs text-center font-medium text-primary">
-              ※まだ注文は確定していません。「カート」を押して確定してください
+            <p className="text-[11px] text-center font-medium text-amber-400 whitespace-nowrap">
+              ※注文は未確定です。「カート」から確定してください
             </p>
           )}
 
           <div className="grid grid-cols-2 gap-3">
             <Button
               variant="outline"
-              className="h-12 flex items-center justify-between px-3"
+              className="h-12 flex items-center justify-between px-3 border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-zinc-100"
               onClick={() => {
                 setIsHistoryOpen(true)
-                refreshHistory() // 開いた瞬間も最新化
+                refreshHistory()
               }}
             >
-              <span className="flex items-center gap-1.5 text-xs font-medium">
-                <ReceiptText className="size-4 text-muted-foreground" />
+              <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
+                <ReceiptText className="size-4 text-amber-400" />
                 注文履歴
               </span>
-              <span className="font-bold text-sm">¥{historyTotalPrice.toLocaleString()}</span>
+              <span className="font-bold text-sm text-zinc-100">
+                ¥{historyTotalPrice.toLocaleString()}
+              </span>
             </Button>
 
             <Button
-              className="h-12 flex items-center justify-between px-3"
+              className="h-12 flex items-center justify-between px-3 bg-amber-600 hover:bg-amber-500 text-zinc-950 font-bold disabled:bg-zinc-800 disabled:text-zinc-500"
               disabled={cartTotalCount === 0 || isBilling}
               onClick={() => setIsCartOpen(true)}
             >
-              <span className="flex items-center gap-1.5 text-xs font-medium">
+              <span className="flex items-center gap-1.5 text-xs font-bold">
                 <ShoppingBag className="size-4" />
                 カート ({cartTotalCount})
               </span>
-              <span className="font-bold text-sm">¥{cartTotalPrice.toLocaleString()}</span>
+              <span className="font-extrabold text-sm">¥{cartTotalPrice.toLocaleString()}</span>
             </Button>
           </div>
         </div>
@@ -492,14 +528,14 @@ export function OrderClient({
           }
         }}
       >
-        <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[400px] max-h-[90dvh] overflow-y-auto rounded-lg">
+        <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[400px] max-h-[90dvh] overflow-y-auto rounded-lg bg-zinc-900 border-zinc-800 text-zinc-100 dark-scrollbar">
           <DialogHeader>
-            <DialogTitle>{optionTargetItem?.name}</DialogTitle>
+            <DialogTitle className="text-zinc-100">{optionTargetItem?.name}</DialogTitle>
           </DialogHeader>
 
           <div className="space-y-4 py-1">
             {optionTargetItem?.image_url?.trim() && (
-              <div className="w-full aspect-[4/3] rounded-md overflow-hidden border bg-muted/30 flex items-center justify-center">
+              <div className="w-full aspect-[4/3] rounded-md overflow-hidden border border-zinc-800 bg-zinc-950/70 flex items-center justify-center">
                 <img
                   src={optionTargetItem.image_url}
                   alt={optionTargetItem.name}
@@ -509,7 +545,7 @@ export function OrderClient({
             )}
 
             <div className="flex items-center justify-between gap-2">
-              <p className="font-bold text-base">
+              <p className="font-bold text-base text-amber-400">
                 ¥{(optionTargetItem?.price ?? 0).toLocaleString()}
               </p>
               {optionTargetItem && !optionTargetItem.is_available && (
@@ -518,14 +554,14 @@ export function OrderClient({
             </div>
 
             {optionTargetItem?.description?.trim() && (
-              <p className="text-sm text-muted-foreground whitespace-pre-wrap break-words">
+              <p className="text-sm text-zinc-400 whitespace-pre-wrap break-words">
                 {optionTargetItem.description}
               </p>
             )}
 
             {(optionTargetItem?.option_presets?.length ?? 0) > 0 && (
-              <div className="space-y-2 pt-1 border-t">
-                <p className="text-xs text-muted-foreground">
+              <div className="space-y-2 pt-2 border-t border-zinc-800">
+                <p className="text-xs text-zinc-400">
                   オプションを選択してください（指定なしも可）
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -537,6 +573,11 @@ export function OrderClient({
                         type="button"
                         size="sm"
                         variant={selected ? 'default' : 'outline'}
+                        className={
+                          selected
+                            ? 'bg-amber-600 hover:bg-amber-500 text-zinc-950 font-bold border-amber-600'
+                            : 'border-zinc-700 bg-zinc-950/60 text-zinc-200 hover:bg-zinc-800 hover:text-zinc-100'
+                        }
                         onClick={() =>
                           setSelectedOptions((prev) =>
                             selected ? prev.filter((v) => v !== opt) : [...prev, opt]
@@ -556,6 +597,7 @@ export function OrderClient({
             <Button
               type="button"
               variant="outline"
+              className="border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 hover:text-zinc-100"
               onClick={() => {
                 setOptionTargetItem(null)
                 setSelectedOptions([])
@@ -565,6 +607,7 @@ export function OrderClient({
             </Button>
             <Button
               type="button"
+              className="bg-amber-600 hover:bg-amber-500 text-zinc-950 font-bold disabled:bg-zinc-800 disabled:text-zinc-500"
               disabled={!optionTargetItem?.is_available || isBilling}
               onClick={() => {
                 if (!optionTargetItem) return

@@ -128,3 +128,27 @@
     @apply font-sans;
   }
 }
+
+/* ダーク調画面用のスマートなスクロールバー */
+.dark-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #3f3f46 #18181b; /* つまみ(zinc-700) / 背景レール(zinc-900) */
+}
+
+.dark-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.dark-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dark-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #3f3f46; /* zinc-700 */
+  border-radius: 9999px;
+}
+
+.dark-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #52525b; /* zinc-600（ホバー時だけ少し明るく） */
+}

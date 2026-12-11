@@ -65,18 +65,18 @@ export function CartDrawer({
     <div className="fixed inset-0 z-50 flex flex-col justify-end">
       {/* 背景の暗いオーバーレイ（タップで閉じる） */}
       <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+        className="fixed inset-0 bg-black/70 backdrop-blur-xs"
         onClick={() => !isSubmitting && onOpenChange(false)}
       />
 
-      {/* 下から出るシート本体 */}
-      <div className="relative z-10 w-full max-w-lg mx-auto bg-background border-t rounded-t-2xl p-5 shadow-lg space-y-4">
-        <div className="flex items-center justify-between border-b pb-3">
-          <h2 className="text-lg font-bold">ご注文内容の確認</h2>
+      {/* 下から出るシート本体（重厚ダーク仕様） */}
+      <div className="relative z-10 w-full max-w-lg mx-auto bg-zinc-900 border-t border-zinc-800 text-zinc-100 rounded-t-2xl p-5 shadow-2xl space-y-4">
+        <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+          <h2 className="text-lg font-bold text-zinc-100">ご注文内容の確認</h2>
           <Button
             size="icon"
             variant="ghost"
-            className="size-8"
+            className="size-8 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
             disabled={isSubmitting}
             onClick={() => onOpenChange(false)}
           >
@@ -84,21 +84,24 @@ export function CartDrawer({
           </Button>
         </div>
 
-        <div className="space-y-3 max-h-[50dvh] overflow-y-auto">
+        <div className="space-y-3 max-h-[50dvh] overflow-y-auto pr-3 dark-scrollbar">
           {cart.map((item) => (
-            <div key={item.cartKey} className="flex items-center justify-between gap-2 border-b pb-3">
+            <div
+              key={item.cartKey}
+              className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-3"
+            >
               <div className="min-w-0">
-                <p className="font-medium text-sm">{item.name}</p>
+                <p className="font-medium text-sm text-zinc-100">{item.name}</p>
                 {item.options.length > 0 && (
-                  <p className="text-xs text-muted-foreground">{formatOptionsInline(item.options)}</p>
+                  <p className="text-xs text-zinc-400">{formatOptionsInline(item.options)}</p>
                 )}
-                <p className="text-xs text-muted-foreground">¥{item.price.toLocaleString()}</p>
+                <p className="text-xs text-zinc-400">¥{item.price.toLocaleString()}</p>
               </div>
-              <div className="flex items-center gap-2 bg-muted rounded-md p-1">
+              <div className="flex items-center gap-2 bg-zinc-800 rounded-md p-1">
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="size-7"
+                  className="size-7 text-zinc-200 hover:bg-zinc-700"
                   disabled={isSubmitting}
                   onClick={() =>
                     onUpdateQuantity(
@@ -110,11 +113,13 @@ export function CartDrawer({
                 >
                   <Minus className="size-3.5" />
                 </Button>
-                <span className="font-bold text-sm w-4 text-center">{item.quantity}</span>
+                <span className="font-bold text-sm w-4 text-center text-zinc-100">
+                  {item.quantity}
+                </span>
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="size-7"
+                  className="size-7 text-zinc-200 hover:bg-zinc-700"
                   disabled={isSubmitting}
                   onClick={() =>
                     onUpdateQuantity(
@@ -131,15 +136,15 @@ export function CartDrawer({
           ))}
         </div>
 
-        {errorMsg && <p className="text-xs text-destructive font-medium">{errorMsg}</p>}
+        {errorMsg && <p className="text-xs text-red-400 font-medium">{errorMsg}</p>}
 
         <div className="space-y-3 pt-2">
           <div className="flex items-center justify-between text-base font-bold">
-            <span>今回の注文合計</span>
-            <span>¥{totalPrice.toLocaleString()}</span>
+            <span className="text-zinc-200">今回の注文合計</span>
+            <span className="text-amber-400">¥{totalPrice.toLocaleString()}</span>
           </div>
           <Button
-            className="w-full h-12 text-base font-bold"
+            className="w-full h-12 text-base font-bold bg-amber-600 hover:bg-amber-500 text-zinc-950"
             disabled={isSubmitting || cart.length === 0}
             onClick={handleConfirmOrder}
           >
