@@ -5,13 +5,18 @@ import { Plus, Minus, Loader2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { submitOrderAction } from '../actions'
 import type { CartItem } from './order-client'
+import { formatOptionsInline } from '@/lib/order-options'
 
 type CartDrawerProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   sessionToken: string
   cart: CartItem[]
-  onUpdateQuantity: (item: { id: string; name: string; price: number }, delta: number) => void
+  onUpdateQuantity: (
+    item: { id: string; name: string; price: number },
+    delta: number,
+    options?: string[]
+  ) => void
   onOrderSuccess: (latestHistory: any[]) => void
 }
 
@@ -38,7 +43,11 @@ export function CartDrawer({
     const result = await submitOrderAction(
       sessionToken,
       idempotencyKey,
-      cart.map((c) => ({ menuItemId: c.menuItemId, quantity: c.quantity }))
+      cart.map((c) => ({
+        menuItemId: c.menuItemId,
+        quantity: c.quantity,
+        options: c.options,
+      }))
     )
 
     setIsSubmitting(false)
@@ -77,9 +86,12 @@ export function CartDrawer({
 
         <div className="space-y-3 max-h-[50dvh] overflow-y-auto">
           {cart.map((item) => (
-            <div key={item.menuItemId} className="flex items-center justify-between gap-2 border-b pb-3">
-              <div>
+            <div key={item.cartKey} className="flex items-center justify-between gap-2 border-b pb-3">
+              <div className="min-w-0">
                 <p className="font-medium text-sm">{item.name}</p>
+                {item.options.length > 0 && (
+                  <p className="text-xs text-muted-foreground">{formatOptionsInline(item.options)}</p>
+                )}
                 <p className="text-xs text-muted-foreground">¥{item.price.toLocaleString()}</p>
               </div>
               <div className="flex items-center gap-2 bg-muted rounded-md p-1">
@@ -89,7 +101,11 @@ export function CartDrawer({
                   className="size-7"
                   disabled={isSubmitting}
                   onClick={() =>
-                    onUpdateQuantity({ id: item.menuItemId, name: item.name, price: item.price }, -1)
+                    onUpdateQuantity(
+                      { id: item.menuItemId, name: item.name, price: item.price },
+                      -1,
+                      item.options
+                    )
                   }
                 >
                   <Minus className="size-3.5" />
@@ -101,7 +117,11 @@ export function CartDrawer({
                   className="size-7"
                   disabled={isSubmitting}
                   onClick={() =>
-                    onUpdateQuantity({ id: item.menuItemId, name: item.name, price: item.price }, 1)
+                    onUpdateQuantity(
+                      { id: item.menuItemId, name: item.name, price: item.price },
+                      1,
+                      item.options
+                    )
                   }
                 >
                   <Plus className="size-3.5" />

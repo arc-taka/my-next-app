@@ -3,6 +3,7 @@
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { formatOptionsInline } from '@/lib/order-options'
 
 type HistorySheetProps = {
   open: boolean
@@ -55,20 +56,27 @@ export function HistorySheet({ open, onOpenChange, history, totalPrice }: Histor
               const menuName = item.item_name ?? joinedName ?? '商品'
               const statusInfo = STATUS_LABEL[item.status] ?? { label: item.status, variant: 'secondary' }
 
+              const options: string[] = Array.isArray(item.options) ? item.options : []
+
               return (
-                <div key={item.id} className="flex items-center justify-between border-b pb-3 text-sm">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium">{menuName ?? '商品'}</span>
+                <div key={item.id} className="flex items-center justify-between gap-2 border-b pb-3 text-sm">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium break-words">{menuName}</span>
                       <Badge variant={statusInfo.variant} className="text-[10px]">
                         {statusInfo.label}
                       </Badge>
                     </div>
+                    {options.length > 0 && (
+                      <p className="text-xs text-muted-foreground break-words">
+                        {formatOptionsInline(item.options)}
+                      </p>
+                    )}
                     <p className="text-xs text-muted-foreground">
                       ¥{item.unit_price.toLocaleString()} × {item.quantity}
                     </p>
                   </div>
-                  <span className="font-bold">
+                  <span className="font-bold shrink-0">
                     ¥{(item.unit_price * item.quantity).toLocaleString()}
                   </span>
                 </div>

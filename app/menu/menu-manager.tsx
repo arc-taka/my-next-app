@@ -52,6 +52,23 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 
+const QUICK_OPTION_PRESETS = ['氷なし', '氷少なめ', 'ストローなし']
+
+function parseOptionPresets(raw: string): string[] {
+  return Array.from(
+    new Set(
+      raw
+        .split(/[\n,、]/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    )
+  )
+}
+
+function formatOptionPresets(presets?: string[] | null): string {
+  return (presets ?? []).join(', ')
+}
+
 type Category = {
   id: string
   name: string
@@ -64,7 +81,8 @@ type MenuItem = {
   name: string
   description: string | null
   price: number
-  image_url: string | null // ← この1行を追加
+  image_url: string | null
+  option_presets?: string[] | null
   is_available: boolean
   sort_order: number
 }
@@ -89,6 +107,7 @@ export function MenuManager({
   const [price, setPrice] = useState('')
   const [description, setDescription] = useState('')
   const [imageUrl, setImageUrl] = useState<string | null>(null) // ← 追加
+  const [optionPresetsInput, setOptionPresetsInput] = useState('')
   const [isUploading, setIsUploading] = useState(false)          // ← 追加
   const [isSaving, setIsSaving] = useState(false)
 
@@ -152,6 +171,7 @@ export function MenuManager({
     setPrice('')
     setDescription('')
     setImageUrl(null) // ← 追加（新規作成時は画像を空にする）
+    setOptionPresetsInput('')
     setIsItemModalOpen(true)
   }
 
@@ -163,6 +183,7 @@ export function MenuManager({
     setPrice(String(item.price))
     setDescription(item.description ?? '')
     setImageUrl(item.image_url ?? null) // ← 追加（編集時は登録済みの画像を表示する）
+    setOptionPresetsInput(formatOptionPresets(item.option_presets))
     setIsItemModalOpen(true)
   }
 
@@ -176,7 +197,8 @@ export function MenuManager({
       category_id: categoryId || null,
       price: Number(price),
       description: description || null,
-      image_url: imageUrl, // ← この1行を追加！
+      image_url: imageUrl,
+      option_presets: parseOptionPresets(optionPresetsInput),
       sort_order: initialItems.length + 1,
     })
 
@@ -253,6 +275,8 @@ export function MenuManager({
   const getCategoryName = (id: string | null) =>
     initialCategories.find((c) => c.id === id)?.name ?? '未分類'
 
+  const currentOptions = parseOptionPresets(optionPresetsInput)
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -311,7 +335,7 @@ export function MenuManager({
           {filteredItems.map((item, index) => (
             <Card
               key={item.id}
-              className={`h-full p-4 flex flex-col justify-between gap-4 transition-all hover:shadow-sm ${
+              className={`min-w-0 h-full p-4 flex flex-col gap-4 transition-all hover:shadow-sm ${
                 !item.is_available ? 'bg-muted/40 opacity-75' : ''
               }`}
             >
@@ -352,8 +376,18 @@ export function MenuManager({
                 </div>
               </div>
 
+              {item.option_presets && item.option_presets.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {item.option_presets.map((opt) => (
+                    <Badge key={opt} variant="outline" className="text-[10px] px-1.5 py-0">
+                      {opt}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+
               {/* 下段：アクションバー */}
-              <div className="flex items-center justify-between pt-3 border-t gap-2">
+              <div className="mt-auto flex items-center justify-between pt-3 border-t gap-2">
                 <Button
                   type="button"
                   size="sm"
@@ -430,7 +464,7 @@ export function MenuManager({
         <>
           {/* 1. 商品追加・編集モーダル（シフト編集モーダルと完全統一） */}
           <Dialog open={isItemModalOpen} onOpenChange={setIsItemModalOpen}>
-            <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[425px] rounded-lg">
+            <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[425px] max-h-[90dvh] overflow-y-auto rounded-lg">
               <DialogHeader>
                 <DialogTitle>{editingItem ? '商品を編集' : '新規商品を追加'}</DialogTitle>
               </DialogHeader>
@@ -534,6 +568,44 @@ export function MenuManager({
                   />
                 </div>
 
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="option-presets"
+                    className="text-xs font-medium text-muted-foreground"
+                  >
+                    選択オプション（任意・カンマ区切り）
+                  </label>
+                  <Input
+                    id="option-presets"
+                    value={optionPresetsInput}
+                    onChange={(e) => setOptionPresetsInput(e.target.value)}
+                    placeholder="例：氷なし, 氷少なめ"
+                    className="w-full"
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_OPTION_PRESETS.map((preset) => {
+                      const isAdded = currentOptions.includes(preset)
+                      return (
+                        <Button
+                          key={preset}
+                          type="button"
+                          variant={isAdded ? 'secondary' : 'outline'}
+                          size="sm"
+                          className="h-7 text-xs"
+                          onClick={() => {
+                            const next = isAdded
+                              ? currentOptions.filter((v) => v !== preset)
+                              : [...currentOptions, preset]
+                            setOptionPresetsInput(formatOptionPresets(next))
+                          }}
+                        >
+                          {isAdded ? preset : `+ ${preset}`}
+                        </Button>
+                      )
+                    })}
+                  </div>
+                </div>
+
                 <DialogFooter className="pt-2 gap-2">
                   <Button
                     type="button"
@@ -553,7 +625,7 @@ export function MenuManager({
 
           {/* 2. 新しいカテゴリを追加モーダル（横幅・角丸を統一） */}
           <Dialog open={isCatModalOpen} onOpenChange={setIsCatModalOpen}>
-            <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[425px] rounded-lg">
+            <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[425px] max-h-[90dvh] overflow-y-auto rounded-lg">
               <DialogHeader>
                 <DialogTitle>新しいカテゴリを追加</DialogTitle>
               </DialogHeader>

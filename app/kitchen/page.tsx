@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { StaffCallBanner } from '@/components/staff-call-banner'
+import { normalizeOptions } from '@/lib/order-options'
 
 type KitchenOrderItem = {
   id: string
@@ -24,6 +25,8 @@ type KitchenOrderItem = {
   menu_name: string
   table_name: string
   order_id: string
+  sort_order: number
+  options: string[]
 }
 
 export default function KitchenDisplayPage() {
@@ -62,9 +65,10 @@ export default function KitchenDisplayPage() {
         item_name,
         quantity,
         status,
+        options,
         created_at,
         order_id,
-        menu_items ( name ),
+        menu_items ( name, sort_order ),
         orders (
           table_sessions (
             restaurant_tables ( name )
@@ -77,9 +81,9 @@ export default function KitchenDisplayPage() {
     if (!data) return
 
     const formatted: KitchenOrderItem[] = data.map((row: any) => {
-      const menuName = Array.isArray(row.menu_items)
-        ? row.menu_items[0]?.name
-        : row.menu_items?.name
+      const menu = Array.isArray(row.menu_items)
+        ? row.menu_items[0]
+        : row.menu_items
       const session = Array.isArray(row.orders?.table_sessions)
         ? row.orders.table_sessions[0]
         : row.orders?.table_sessions
@@ -93,8 +97,10 @@ export default function KitchenDisplayPage() {
         status: row.status,
         created_at: row.created_at,
         order_id: row.order_id,
-        menu_name: row.item_name ?? menuName ?? '不明な商品',
+        menu_name: row.item_name ?? menu?.name ?? '不明な商品',
         table_name: table?.name ?? '席不明',
+        sort_order: menu?.sort_order ?? Number.MAX_SAFE_INTEGER,
+        options: normalizeOptions(row.options),
       }
     })
 
@@ -159,7 +165,15 @@ export default function KitchenDisplayPage() {
     return acc
   }, {})
 
-  const orderGroups = Object.values(groupedOrders)
+  const orderGroups = Object.values(groupedOrders).map((group) =>
+    [...group].sort((a, b) => {
+      if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order
+      const timeDiff =
+        new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      if (timeDiff !== 0) return timeDiff
+      return a.id.localeCompare(b.id)
+    })
+  )
 
   return (
     <main className="max-w-7xl mx-auto px-4 py-6 space-y-6">
@@ -220,7 +234,7 @@ export default function KitchenDisplayPage() {
             return (
               <Card
                 key={first.order_id}
-                className={`overflow-hidden border-2 ${
+                className={`min-w-0 overflow-hidden border-2 ${
                   isDelayed ? 'border-destructive/70' : 'border-border'
                 }`}
               >
@@ -235,9 +249,27 @@ export default function KitchenDisplayPage() {
                 <CardContent className="p-4 divide-y">
                   {group.map((item) => (
                     <div key={item.id} className="py-3 first:pt-0 last:pb-0 space-y-2.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="font-bold text-base leading-snug">{item.menu_name}</span>
-                        <span className="font-extrabold text-lg shrink-0">× {item.quantity}</span>
+                      <div className="space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="min-w-0 break-words font-bold text-base leading-snug">
+                            {item.menu_name}
+                          </span>
+                          <span className="font-extrabold text-lg shrink-0">× {item.quantity}</span>
+                        </div>
+
+                        {item.options.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {item.options.map((opt) => (
+                              <Badge
+                                key={opt}
+                                variant="outline"
+                                className="text-xs border-amber-500/60 bg-amber-500/10 text-amber-900 dark:text-amber-200"
+                              >
+                                {opt}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex items-center justify-between gap-2">

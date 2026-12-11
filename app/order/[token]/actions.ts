@@ -1,10 +1,12 @@
 'use server'
 
 import { createAdminClient } from '@/lib/supabase/admin'
+import { normalizeOptions } from '@/lib/order-options'
 
 export type CartItemInput = {
   menuItemId: string
   quantity: number
+  options?: string[]
 }
 
 // 最新の注文履歴を取得するヘルパー関数
@@ -12,7 +14,7 @@ export async function fetchOrderHistory(sessionId: string) {
   const supabase = createAdminClient()
   const { data } = await supabase
     .from('order_items')
-    .select('id, item_name, quantity, unit_price, status, created_at, menu_items(name), orders!inner(session_id)')
+    .select('id, item_name, quantity, unit_price, status, options, created_at, menu_items(name), orders!inner(session_id)')
     .eq('orders.session_id', sessionId)
     .neq('status', 'canceled')
     .order('created_at', { ascending: false })
@@ -44,10 +46,10 @@ export async function submitOrderAction(
   }
 
   // 2. 最新価格と在庫チェック
-  const itemIds = items.map((i) => i.menuItemId)
+  const itemIds = Array.from(new Set(items.map((i) => i.menuItemId)))
   const { data: menuItems } = await supabase
     .from('menu_items')
-    .select('id, price, is_available, name')
+    .select('id, price, is_available, name, option_presets')
     .in('id', itemIds)
 
   const menuMap = new Map(menuItems?.map((m) => [m.id, m]))
@@ -79,12 +81,24 @@ export async function submitOrderAction(
   // 4. 注文明細の登録（商品名もスナップショット保存）
   const orderItemsData = items.map((item) => {
     const menu = menuMap.get(item.menuItemId)!
+    const presets: string[] = Array.isArray(menu.option_presets)
+      ? menu.option_presets
+      : []
+    const allowed = new Set(presets.map((p) => p.trim()).filter(Boolean))
+    const safeOptions = normalizeOptions(
+      (item.options ?? [])
+        .map((opt) => opt.trim())
+        .filter((opt) => allowed.has(opt)),
+      presets
+    )
+
     return {
       order_id: order.id,
       menu_item_id: item.menuItemId,
-      item_name: menu.name, // ← この1行を追加！
+      item_name: menu.name,
       quantity: item.quantity,
       unit_price: menu.price,
+      options: safeOptions,
     }
   })
 

@@ -59,7 +59,8 @@ export async function saveMenuItem(
     category_id: string | null
     price: number
     description: string | null
-    image_url?: string | null // ← 追加
+    image_url?: string | null
+    option_presets?: string[]
     sort_order?: number
   }
 ) {
@@ -73,12 +74,22 @@ export async function saveMenuItem(
       return { success: false, error: '正しい価格を入力してください。' }
     }
 
+    const optionPresets = Array.from(
+      new Set(
+        (data.option_presets ?? [])
+          .map((opt) => opt.trim())
+          .filter(Boolean)
+          .map((opt) => opt.slice(0, 30))
+      )
+    ).slice(0, 20)
+
     const payload = {
       name: data.name.trim(),
       category_id: data.category_id || null,
       price: data.price,
       description: data.description?.trim() || null,
-      image_url: data.image_url ?? null, // ← 追加
+      image_url: data.image_url ?? null,
+      option_presets: optionPresets,
     }
 
     if (editingId) {

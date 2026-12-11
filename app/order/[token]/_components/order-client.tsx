@@ -4,18 +4,44 @@
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { getLatestHistoryByToken, callStaffAction } from '../actions'
-import { ShoppingBag, ReceiptText, Plus, Minus, BellRing } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { CartDrawer } from './cart-drawer'
 import { HistorySheet } from './history-sheet'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import {
+  ShoppingBag,
+  ReceiptText,
+  Plus,
+  Minus,
+  BellRing,
+  UtensilsCrossed,
+  CupSoda,
+} from 'lucide-react'
+import { normalizeOptions } from '@/lib/order-options'
+
+export function buildCartKey(
+  menuItemId: string,
+  options: string[] = [],
+  presets?: string[]
+) {
+  return `${menuItemId}::${normalizeOptions(options, presets).join('|')}`
+}
 
 export type CartItem = {
+  cartKey: string
   menuItemId: string
   name: string
   price: number
   quantity: number
+  options: string[]
 }
 
 export function OrderClient({
@@ -38,6 +64,18 @@ export function OrderClient({
   const [history, setHistory] = useState(initialHistory)
   const [isCartOpen, setIsCartOpen] = useState(false)
   const [isHistoryOpen, setIsHistoryOpen] = useState(false)
+  const [optionTargetItem, setOptionTargetItem] = useState<any | null>(null)
+  const [selectedOptions, setSelectedOptions] = useState<string[]>([])
+
+  const drinkCategoryIds = useMemo(() => {
+    const drinkPattern = /ドリンク|飲み物|ソフトドリンク|アルコール|酒|drink/i
+    return new Set(
+      categories
+        .filter((cat) => drinkPattern.test(cat.name ?? ''))
+        .map((cat) => cat.id)
+    )
+  }, [categories])
+
   // 1. 商品が1件以上登録されているカテゴリだけを抽出
   const visibleCategories = useMemo(() => {
     return categories.filter((cat) =>
@@ -71,16 +109,45 @@ export function OrderClient({
   }, [items, selectedCategory])
 
   // カート操作ヘルパー
-  const updateQuantity = (item: any, delta: number) => {
+  const updateQuantity = (item: any, delta: number, options: string[] = []) => {
+    const presets =
+      item.option_presets ??
+      items.find((i) => i.id === item.id)?.option_presets
+    const normalizedOptions = normalizeOptions(options, presets)
+    const cartKey = buildCartKey(item.id, normalizedOptions, presets)
+
     setCart((prev) => {
-      const existing = prev.find((i) => i.menuItemId === item.id)
+      const existing = prev.find((i) => i.cartKey === cartKey)
       if (!existing && delta > 0) {
-        return [...prev, { menuItemId: item.id, name: item.name, price: item.price, quantity: 1 }]
+        return [
+          ...prev,
+          {
+            cartKey,
+            menuItemId: item.id,
+            name: item.name,
+            price: item.price,
+            quantity: delta,
+            options: normalizedOptions,
+          },
+        ]
       }
       return prev
-        .map((i) => (i.menuItemId === item.id ? { ...i, quantity: i.quantity + delta } : i))
+        .map((i) =>
+          i.cartKey === cartKey ? { ...i, quantity: i.quantity + delta } : i
+        )
         .filter((i) => i.quantity > 0)
     })
+  }
+
+  const decreaseFromList = (item: any) => {
+    const variants = cart.filter((c) => c.menuItemId === item.id)
+    if (variants.length === 1) {
+      updateQuantity(item, -1, variants[0].options)
+      return
+    }
+    if (variants.length > 1) {
+      setIsCartOpen(true)
+    }
   }
 
   // カート合計・注文履歴合計の算出
@@ -204,60 +271,111 @@ export function OrderClient({
       </nav>
 
       {/* メニュー一覧 */}
-      <main className="p-4 space-y-3 max-w-lg mx-auto">
+      <main className="p-3 grid grid-cols-2 sm:grid-cols-3 gap-3 max-w-lg sm:max-w-2xl mx-auto">
         {filteredItems.map((item) => {
-          const inCartQty = cart.find((c) => c.menuItemId === item.id)?.quantity ?? 0
+          const inCartQty = cart
+            .filter((c) => c.menuItemId === item.id)
+            .reduce((sum, c) => sum + c.quantity, 0)
+          const hasImage = Boolean(item.image_url?.trim())
+          const isDrink = drinkCategoryIds.has(item.category_id)
+
           return (
-            <Card key={item.id} className="p-3.5 flex items-center justify-between gap-4">
-              {/* 商品画像（元の比率を維持して枠内に収める） */}
-              {item.image_url && (
-                <div className="w-20 h-20 rounded-lg overflow-hidden bg-muted/40 border shrink-0 flex items-center justify-center">
-                  <img
-                    src={item.image_url}
-                    alt={item.name}
-                    className="w-full h-full object-contain p-1"
-                  />
+            <Card key={item.id} className="min-w-0 p-2.5 flex flex-col gap-2">
+              <button
+                type="button"
+                className="w-full text-left space-y-2 focus:outline-none"
+                onClick={() => {
+                  setOptionTargetItem(item)
+                  setSelectedOptions([])
+                }}
+              >
+                <div className="relative w-full aspect-[4/3] rounded-md overflow-hidden flex items-center justify-center bg-muted/30 border">
+                  {hasImage ? (
+                    <img
+                      src={item.image_url}
+                      alt={item.name}
+                      className={`w-full h-full object-contain p-1 ${
+                        item.is_available === false ? 'opacity-50' : ''
+                      }`}
+                    />
+                  ) : isDrink ? (
+                    <CupSoda className="size-6 text-muted-foreground/35" />
+                  ) : (
+                    <UtensilsCrossed className="size-6 text-muted-foreground/35" />
+                  )}
                 </div>
-              )}
 
-              {/* 商品名・説明・価格（画像との間隔を広めに確保） */}
-              <div className="space-y-1 flex-1 min-w-0 pl-0.5">
-                <div className="flex items-center gap-2">
-                  <h2 className="font-semibold text-base leading-tight truncate">{item.name}</h2>
-                  {!item.is_available && <Badge variant="destructive">売切</Badge>}
+                <div className="space-y-1 min-w-0">
+                  <h2 className="font-semibold text-sm leading-snug line-clamp-2 min-h-[2.5rem]">
+                    {item.name}
+                  </h2>
+                  <p className="text-[11px] leading-4 h-4 text-muted-foreground truncate">
+                    {item.description?.trim() || ''}
+                  </p>
                 </div>
-                {item.description && (
-                  <p className="text-xs text-muted-foreground line-clamp-2">{item.description}</p>
-                )}
-                <p className="font-bold text-sm pt-1">¥{item.price.toLocaleString()}</p>
-              </div>
+              </button>
 
-              {/* 数量コントローラー（既存のまま） */}
-              <div className="shrink-0">
+              <div className="mt-auto space-y-2 pt-1">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-bold text-sm">¥{item.price.toLocaleString()}</p>
+                  {!item.is_available ? (
+                    <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
+                      売切
+                    </Badge>
+                  ) : (
+                    (item.option_presets?.length ?? 0) > 0 && (
+                      <Badge
+                        variant="secondary"
+                        className="text-[10px] px-1.5 py-0 shrink-0"
+                      >
+                        選択可
+                      </Badge>
+                    )
+                  )}
+                </div>
+
                 {!item.is_available || isBilling ? (
-                  <Button size="sm" variant="secondary" disabled>
+                  <Button size="sm" variant="secondary" className="w-full h-8 text-xs" disabled>
                     注文不可
                   </Button>
                 ) : inCartQty === 0 ? (
-                  <Button size="sm" onClick={() => updateQuantity(item, 1)}>
-                    <Plus className="size-4 mr-1" /> 追加
+                  <Button
+                    size="sm"
+                    className="w-full h-8 text-xs"
+                    onClick={() => {
+                      if ((item.option_presets?.length ?? 0) > 0) {
+                        setOptionTargetItem(item)
+                        setSelectedOptions([])
+                        return
+                      }
+                      updateQuantity(item, 1)
+                    }}
+                  >
+                    <Plus className="size-3.5 mr-1" /> 追加
                   </Button>
                 ) : (
-                  <div className="flex items-center gap-2 bg-muted rounded-md p-1">
+                  <div className="flex items-center justify-between bg-muted rounded-md p-1">
                     <Button
                       size="icon"
                       variant="ghost"
                       className="size-7"
-                      onClick={() => updateQuantity(item, -1)}
+                      onClick={() => decreaseFromList(item)}
                     >
                       <Minus className="size-3.5" />
                     </Button>
-                    <span className="font-bold text-sm w-4 text-center">{inCartQty}</span>
+                    <span className="font-bold text-sm text-center">{inCartQty}</span>
                     <Button
                       size="icon"
                       variant="ghost"
                       className="size-7"
-                      onClick={() => updateQuantity(item, 1)}
+                      onClick={() => {
+                        if ((item.option_presets?.length ?? 0) > 0) {
+                          setOptionTargetItem(item)
+                          setSelectedOptions([])
+                          return
+                        }
+                        updateQuantity(item, 1)
+                      }}
                     >
                       <Plus className="size-3.5" />
                     </Button>
@@ -271,7 +389,7 @@ export function OrderClient({
 
       {/* 下部固定アクションバー */}
       <div className="fixed bottom-0 inset-x-0 z-20 bg-background border-t p-3 safe-area-pb">
-        <div className="max-w-lg mx-auto grid grid-cols-2 gap-3">
+        <div className="max-w-lg sm:max-w-2xl mx-auto grid grid-cols-2 gap-3">
           <Button
             variant="outline"
             className="h-12 flex items-center justify-between px-3"
@@ -321,6 +439,102 @@ export function OrderClient({
         history={history}
         totalPrice={historyTotalPrice}
       />
+
+      <Dialog
+        open={!!optionTargetItem}
+        onOpenChange={(open) => {
+          if (!open) {
+            setOptionTargetItem(null)
+            setSelectedOptions([])
+          }
+        }}
+      >
+        <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[400px] max-h-[90dvh] overflow-y-auto rounded-lg">
+          <DialogHeader>
+            <DialogTitle>{optionTargetItem?.name}</DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 py-1">
+            {optionTargetItem?.image_url?.trim() && (
+              <div className="w-full aspect-[4/3] rounded-md overflow-hidden border bg-muted/30 flex items-center justify-center">
+                <img
+                  src={optionTargetItem.image_url}
+                  alt={optionTargetItem.name}
+                  className="w-full h-full object-contain p-1"
+                />
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-bold text-base">
+                ¥{(optionTargetItem?.price ?? 0).toLocaleString()}
+              </p>
+              {optionTargetItem && !optionTargetItem.is_available && (
+                <Badge variant="destructive">売切</Badge>
+              )}
+            </div>
+
+            {optionTargetItem?.description?.trim() && (
+              <p className="text-sm text-muted-foreground whitespace-pre-wrap break-words">
+                {optionTargetItem.description}
+              </p>
+            )}
+
+            {(optionTargetItem?.option_presets?.length ?? 0) > 0 && (
+              <div className="space-y-2 pt-1 border-t">
+                <p className="text-xs text-muted-foreground">
+                  オプションを選択してください（指定なしも可）
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {optionTargetItem.option_presets.map((opt: string) => {
+                    const selected = selectedOptions.includes(opt)
+                    return (
+                      <Button
+                        key={opt}
+                        type="button"
+                        size="sm"
+                        variant={selected ? 'default' : 'outline'}
+                        onClick={() =>
+                          setSelectedOptions((prev) =>
+                            selected ? prev.filter((v) => v !== opt) : [...prev, opt]
+                          )
+                        }
+                      >
+                        {opt}
+                      </Button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setOptionTargetItem(null)
+                setSelectedOptions([])
+              }}
+            >
+              閉じる
+            </Button>
+            <Button
+              type="button"
+              disabled={!optionTargetItem?.is_available || isBilling}
+              onClick={() => {
+                if (!optionTargetItem) return
+                updateQuantity(optionTargetItem, 1, selectedOptions)
+                setOptionTargetItem(null)
+                setSelectedOptions([])
+              }}
+            >
+              カートに追加
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
