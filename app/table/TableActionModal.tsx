@@ -58,7 +58,7 @@ export function TableActionModal({
   return (
     <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] sm:max-w-[425px] max-h-[90dvh] overflow-y-auto overflow-x-hidden rounded-lg">
-        <DialogHeader>
+        <DialogHeader className="min-w-0">
           <DialogTitle className="flex items-center gap-2 text-lg">
             <span>{table.name}</span>
             <span className="text-xs font-normal text-muted-foreground">
@@ -83,7 +83,7 @@ export function TableActionModal({
           </DialogTitle>
         </DialogHeader>
 
-        <div className="pt-2">
+        <div className="pt-2 min-w-0 w-full">
           {/* 1. 空席のとき：着席フォーム */}
           {table.status === 'available' && (
             <div className="space-y-4 min-w-0">
