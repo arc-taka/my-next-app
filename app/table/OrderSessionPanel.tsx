@@ -64,7 +64,7 @@ export function OrderSessionPanel({ sessionId, sessionToken }: OrderSessionPanel
   }
 
   return (
-    <div className="space-y-3 pt-2 border-t border-border">
+    <div className="space-y-3 pt-2 border-t border-border min-w-0">
       {/* QRコード発行エリア */}
       <div className="rounded-lg border border-border bg-background p-3 flex items-center gap-3">
         <div className="bg-white p-2 rounded-md border shrink-0">
@@ -106,13 +106,13 @@ export function OrderSessionPanel({ sessionId, sessionToken }: OrderSessionPanel
       </div>
 
       {/* 現在の注文明細＆お会計合計 */}
-      <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2">
-        <div className="flex items-center justify-between">
+      <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2 min-w-0">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-bold flex items-center gap-1.5 text-muted-foreground">
-            <Receipt className="size-3.5" />
+            <Receipt className="size-3.5 shrink-0" />
             現在の注文明細（{orderItems.reduce((s, i) => s + i.quantity, 0)}点）
           </span>
-          <span className="text-base font-extrabold text-primary">
+          <span className="text-base font-extrabold text-primary shrink-0">
             合計 ¥{totalAmount.toLocaleString()}
           </span>
         </div>
@@ -127,10 +127,13 @@ export function OrderSessionPanel({ sessionId, sessionToken }: OrderSessionPanel
                 : item.menu_items?.name
               const name = item.item_name ?? joinedName ?? '商品'
               return (
-                <div key={item.id} className="py-1.5 flex items-center justify-between gap-2">
-                  <span className="truncate font-medium">
-                    {name ?? '商品'} × {item.quantity}
-                  </span>
+                <div key={item.id} className="py-1.5 flex items-center justify-between gap-2 min-w-0">
+                  <div className="flex items-center gap-1 min-w-0 flex-1">
+                    <span className="truncate font-medium">{name}</span>
+                    <span className="shrink-0 font-medium text-muted-foreground">
+                      × {item.quantity}
+                    </span>
+                  </div>
                   <span className="shrink-0 font-semibold">
                     ¥{(item.unit_price * item.quantity).toLocaleString()}
                   </span>

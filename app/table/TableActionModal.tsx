@@ -57,7 +57,7 @@ export function TableActionModal({
 
   return (
     <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[440px] max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] sm:max-w-[425px] max-h-[90dvh] overflow-y-auto overflow-x-hidden rounded-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg">
             <span>{table.name}</span>
@@ -86,7 +86,7 @@ export function TableActionModal({
         <div className="pt-2">
           {/* 1. 空席のとき：着席フォーム */}
           {table.status === 'available' && (
-            <div className="space-y-4">
+            <div className="space-y-4 min-w-0">
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                   <Users className="size-3.5" />
@@ -191,7 +191,7 @@ export function TableActionModal({
                 : '-'
 
               return (
-                <div className="space-y-4">
+                <div className="space-y-4 min-w-0">
                   <div className="rounded-lg border border-border bg-muted/40 p-4 space-y-2 text-sm">
                     <p>
                       <span className="font-medium text-muted-foreground">来店人数：</span>
@@ -282,7 +282,7 @@ export function TableActionModal({
 
           {/* 3. 片付け待ちのとき：片付け完了 */}
           {table.status === 'cleaning' && (
-            <div className="space-y-4">
+            <div className="space-y-4 min-w-0">
               <p className="text-sm text-muted-foreground">
                 テーブルの片付け・アルコール消毒は完了しましたか？
               </p>

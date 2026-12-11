@@ -14,6 +14,7 @@ import {
   ArrowDown, // ← 追加
   ImagePlus, // ← これを追加
   X,         // ← これを追加
+  Check,
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase' // ← この1行を追加
 import { Button } from '@/components/ui/button'
@@ -40,6 +41,9 @@ import {
   deleteMenuItem,
   addMenuCategory,
   updateMenuOrder, // ← 追加
+  updateMenuCategory,
+  deleteMenuCategory,
+  updateCategoryOrder,
 } from './actions'
 import {
   AlertDialog,
@@ -113,6 +117,54 @@ export function MenuManager({
 
   const [isCatModalOpen, setIsCatModalOpen] = useState(false)
   const [newCategoryName, setNewCategoryName] = useState('')
+
+  const [editingCatId, setEditingCatId] = useState<string | null>(null)
+  const [editingCatName, setEditingCatName] = useState('')
+  const [deleteTargetCat, setDeleteTargetCat] = useState<Category | null>(null)
+
+  const handleUpdateCategory = async (catId: string) => {
+    if (!isAdmin) return
+    const res = await updateMenuCategory(catId, editingCatName)
+    if (!res.success) {
+      toast.error(res.error ?? 'カテゴリ名の更新に失敗しました')
+      return
+    }
+    toast.success('カテゴリ名を更新しました')
+    setEditingCatId(null)
+    router.refresh()
+  }
+
+  const handleMoveCategory = async (index: number, direction: 'up' | 'down') => {
+    if (!isAdmin) return
+    const targetIndex = direction === 'up' ? index - 1 : index + 1
+    if (targetIndex < 0 || targetIndex >= initialCategories.length) return
+
+    const reordered = [...initialCategories]
+    const [moved] = reordered.splice(index, 1)
+    reordered.splice(targetIndex, 0, moved)
+
+    const res = await updateCategoryOrder(reordered.map((c) => c.id))
+    if (!res.success) {
+      toast.error(res.error ?? '並び順の更新に失敗しました')
+      return
+    }
+    toast.success('カテゴリの表示順を更新しました')
+    router.refresh()
+  }
+
+  const executeDeleteCategory = async (cat: Category) => {
+    if (!isAdmin) return
+    const res = await deleteMenuCategory(cat.id)
+    if (!res.success) {
+      toast.error(res.error ?? 'カテゴリの削除に失敗しました')
+      return
+    }
+    if (selectedCategoryId === cat.id) {
+      setSelectedCategoryId('all')
+    }
+    toast.success(`カテゴリ「${cat.name}」を削除しました`)
+    router.refresh()
+  }
 
   // 販売中 / 売切 の切り替え（全スタッフ可）
   const handleToggleAvailability = async (item: MenuItem) => {
@@ -309,7 +361,7 @@ export function MenuManager({
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => setIsCatModalOpen(true)}>
               <FolderPlus className="size-4 mr-1.5" />
-              カテゴリ追加
+              カテゴリ管理
             </Button>
             <Button size="sm" onClick={openCreateModal}>
               <Plus className="size-4 mr-1.5" />
@@ -335,12 +387,11 @@ export function MenuManager({
           {filteredItems.map((item, index) => (
             <Card
               key={item.id}
-              className={`min-w-0 h-full p-4 flex flex-col gap-4 transition-all hover:shadow-sm ${
-                !item.is_available ? 'bg-muted/40 opacity-75' : ''
-              }`}
+              className={`min-w-0 h-full p-4 flex flex-col gap-4 transition-all hover:shadow-sm ${!item.is_available ? 'bg-muted/40 opacity-75' : ''
+                }`}
             >
               {/* 上段：左に固定正方形枠、右にテキスト（余白広め） */}
-              <div className="flex items-start gap-4">
+              <div className="flex items-start gap-4 min-w-0">
                 {item.image_url ? (
                   <div className="w-20 h-20 rounded-lg overflow-hidden bg-muted/40 border shrink-0 flex items-center justify-center">
                     <img
@@ -356,11 +407,11 @@ export function MenuManager({
                   </div>
                 )}
 
-                <div className="flex-1 min-w-0 pl-1 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 h-5">
-                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0 truncate">
+                <div className="flex-1 min-w-0 overflow-hidden pl-1 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 h-5 min-w-0">
+                    <span className="inline-block max-w-full truncate rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-secondary-foreground">
                       {getCategoryName(item.category_id)}
-                    </Badge>
+                    </span>
                     <span className="font-bold text-base text-foreground shrink-0">
                       ¥{item.price.toLocaleString()}
                     </span>
@@ -623,38 +674,159 @@ export function MenuManager({
             </DialogContent>
           </Dialog>
 
-          {/* 2. 新しいカテゴリを追加モーダル（横幅・角丸を統一） */}
-          <Dialog open={isCatModalOpen} onOpenChange={setIsCatModalOpen}>
-            <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[425px] max-h-[90dvh] overflow-y-auto rounded-lg">
+          {/* 2. カテゴリの管理モーダル（追加・名前編集・並び替え・削除） */}
+          <Dialog
+            open={isCatModalOpen}
+            onOpenChange={(open) => {
+              setIsCatModalOpen(open)
+              if (!open) setEditingCatId(null)
+            }}
+          >
+            <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[460px] max-h-[85dvh] flex flex-col rounded-lg">
               <DialogHeader>
-                <DialogTitle>新しいカテゴリを追加</DialogTitle>
+                <DialogTitle>カテゴリの管理</DialogTitle>
               </DialogHeader>
 
-              <form onSubmit={handleAddCategory} className="space-y-4 pt-2">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">
-                    カテゴリ名 *
-                  </label>
-                  <Input
-                    required
-                    value={newCategoryName}
-                    onChange={(e) => setNewCategoryName(e.target.value)}
-                    placeholder="例：デザート・甘味"
-                    className="w-full"
-                  />
-                </div>
-
-                <DialogFooter className="pt-2 gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setIsCatModalOpen(false)}
-                  >
-                    キャンセル
-                  </Button>
-                  <Button type="submit">追加する</Button>
-                </DialogFooter>
+              {/* 新規カテゴリ追加フォーム */}
+              <form onSubmit={handleAddCategory} className="flex items-center gap-2 pt-1">
+                <Input
+                  required
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  placeholder="新しいカテゴリ名（例：デザート・甘味）"
+                  className="w-full"
+                />
+                <Button type="submit" size="sm" className="shrink-0">
+                  <Plus className="size-4 mr-1" />
+                  追加
+                </Button>
               </form>
+
+              {/* 登録済みカテゴリ一覧（オーダー画面の表示順） */}
+              <div className="space-y-2 overflow-y-auto pr-1 border-t pt-3">
+                <p className="text-xs text-muted-foreground">
+                  ※ 上から順にモバイルオーダー画面のタブに表示されます
+                </p>
+
+                {initialCategories.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-6">
+                    カテゴリがまだ登録されていません
+                  </p>
+                ) : (
+                  initialCategories.map((cat, index) => {
+                    const isEditing = editingCatId === cat.id
+                    const itemCount = initialItems.filter((i) => i.category_id === cat.id).length
+
+                    return (
+                      <div
+                        key={cat.id}
+                        className="flex items-center justify-between gap-2 p-2 rounded-lg border bg-card"
+                      >
+                        {isEditing ? (
+                          <div className="flex items-center gap-1.5 flex-1">
+                            <Input
+                              value={editingCatName}
+                              onChange={(e) => setEditingCatName(e.target.value)}
+                              className="h-8 text-sm"
+                              autoFocus
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault()
+                                  handleUpdateCategory(cat.id)
+                                } else if (e.key === 'Escape') {
+                                  setEditingCatId(null)
+                                }
+                              }}
+                            />
+                            <Button
+                              type="button"
+                              size="icon"
+                              className="size-8 shrink-0"
+                              onClick={() => handleUpdateCategory(cat.id)}
+                              title="保存"
+                            >
+                              <Check className="size-4" />
+                            </Button>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              className="size-8 shrink-0"
+                              onClick={() => setEditingCatId(null)}
+                              title="キャンセル"
+                            >
+                              <X className="size-4" />
+                            </Button>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex items-center gap-2 min-w-0 pl-1">
+                              <span className="text-sm font-medium truncate">{cat.name}</span>
+                              <Badge variant="secondary" className="text-[10px] shrink-0">
+                                {itemCount}件
+                              </Badge>
+                            </div>
+
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="size-7"
+                                disabled={index === 0}
+                                onClick={() => handleMoveCategory(index, 'up')}
+                                title="上へ移動"
+                              >
+                                <ArrowUp className="size-3.5" />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="size-7"
+                                disabled={index === initialCategories.length - 1}
+                                onClick={() => handleMoveCategory(index, 'down')}
+                                title="下へ移動"
+                              >
+                                <ArrowDown className="size-3.5" />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="size-7"
+                                onClick={() => {
+                                  setEditingCatId(cat.id)
+                                  setEditingCatName(cat.name)
+                                }}
+                                title="名前を変更"
+                              >
+                                <Pencil className="size-3.5" />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="size-7 text-destructive hover:text-destructive"
+                                onClick={() => setDeleteTargetCat(cat)}
+                                title="削除"
+                              >
+                                <Trash2 className="size-3.5" />
+                              </Button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+
+              <DialogFooter className="pt-2">
+                <Button type="button" variant="outline" onClick={() => setIsCatModalOpen(false)}>
+                  閉じる
+                </Button>
+              </DialogFooter>
             </DialogContent>
           </Dialog>
 
@@ -688,9 +860,39 @@ export function MenuManager({
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
+
+          {/* 4. カテゴリ削除の確認ダイアログ */}
+          <AlertDialog
+            open={!!deleteTargetCat}
+            onOpenChange={(open) => !open && setDeleteTargetCat(null)}
+          >
+            <AlertDialogContent className="w-[calc(100vw-2rem)] sm:max-w-[400px] rounded-lg">
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  カテゴリ「{deleteTargetCat?.name}」を削除しますか？
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  この操作は取り消せません。なお、このカテゴリに登録されていた商品は削除されず「未分類」になります。
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>キャンセル</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => {
+                    if (deleteTargetCat) {
+                      executeDeleteCategory(deleteTargetCat)
+                      setDeleteTargetCat(null)
+                    }
+                  }}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  削除する
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </>
       )}
     </div>
   )
 }
-

@@ -48,7 +48,7 @@ export function OrderClient({
   sessionToken,
   tableName,
   isBilling,
-  categories,
+  categories: initialCategories, // ← 名前を変更
   menuItems,
   initialHistory,
 }: {
@@ -58,7 +58,8 @@ export function OrderClient({
   categories: any[]
   menuItems: any[]
   initialHistory: any[]
-}) {  
+}) {
+  const [categoryList, setCategoryList] = useState<any[]>(initialCategories) // ← 追加（state化）
   const [items, setItems] = useState<any[]>(menuItems) // ← 初期値 menuItems を state 化
   const [cart, setCart] = useState<CartItem[]>([])
   const [history, setHistory] = useState(initialHistory)
@@ -70,23 +71,25 @@ export function OrderClient({
   const drinkCategoryIds = useMemo(() => {
     const drinkPattern = /ドリンク|飲み物|ソフトドリンク|アルコール|酒|drink/i
     return new Set(
-      categories
+      categoryList
         .filter((cat) => drinkPattern.test(cat.name ?? ''))
         .map((cat) => cat.id)
     )
-  }, [categories])
+  }, [categoryList])
 
-  // 1. 商品が1件以上登録されているカテゴリだけを抽出
+  // 1. 商品が1件以上登録されているカテゴリだけを抽出し、sort_order 順に並べる
   const visibleCategories = useMemo(() => {
-    return categories.filter((cat) =>
-      items.some((item) => item.category_id === cat.id)
-    )
-  }, [categories, items])
+    return categoryList
+      .filter((cat) => items.some((item) => item.category_id === cat.id))
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+  }, [categoryList, items])
 
   // 2. 初期選択カテゴリ（商品がある先頭カテゴリを優先）
   const [selectedCategory, setSelectedCategory] = useState<string>(
     () =>
-      categories.find((cat) => menuItems.some((item) => item.category_id === cat.id))?.id ??
+      [...initialCategories]
+        .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+        .find((cat) => menuItems.some((item) => item.category_id === cat.id))?.id ??
       'all'
   )
 
@@ -177,7 +180,7 @@ export function OrderClient({
 
   // ▼▼▼ 2. ここに新しい useEffect をそのまま貼り付ける！ ▼▼▼
   useEffect(() => {
-    // メニュー（売切状態・価格・追加削除）のリアルタイム同期
+    // メニュー（売切状態・価格・追加削除）＆カテゴリのリアルタイム同期
     const menuChannel = supabase
       .channel('public-menu-items-sync')
       .on(
@@ -210,6 +213,33 @@ export function OrderClient({
           setCart((prev) => prev.filter((c) => c.menuItemId !== deletedId))
         }
       )
+      // ▼▼▼ ここからカテゴリ用の監視を追加 ▼▼▼
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'menu_categories' },
+        (payload) => {
+          const updated = payload.new as any
+          setCategoryList((prev) =>
+            prev.map((cat) => (cat.id === updated.id ? { ...cat, ...updated } : cat))
+          )
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'menu_categories' },
+        (payload) => {
+          setCategoryList((prev) => [...prev, payload.new])
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'menu_categories' },
+        (payload) => {
+          const deletedId = (payload.old as any).id
+          setCategoryList((prev) => prev.filter((cat) => cat.id !== deletedId))
+        }
+      )
+      // ▲▲▲ ここまで追加 ▲▲▲
       .subscribe()
 
     return () => {
@@ -236,38 +266,43 @@ export function OrderClient({
   return (
     <div className="min-h-dvh bg-background pb-24">
       {/* ヘッダー固定 */}
-      <header className="sticky top-0 z-20 bg-background/95 backdrop-blur border-b px-4 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Badge variant="secondary" className="text-sm font-bold px-2.5 py-0.5">
-            {tableName}
-          </Badge>
-          <span className="text-xs text-muted-foreground">モバイルオーダー</span>
+      <header className="sticky top-0 z-20 bg-background/95 backdrop-blur border-b">
+        <div className="max-w-lg sm:max-w-2xl mx-auto px-3 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Badge variant="secondary" className="text-sm font-bold px-2.5 py-0.5">
+              {tableName}
+            </Badge>
+            <span className="text-xs text-muted-foreground">モバイルオーダー</span>
+          </div>
+
+          <Button
+            variant={callCompleted ? 'default' : 'outline'}
+            size="sm"
+            className="gap-1.5 text-xs"
+            disabled={isCallingStaff || isBilling}
+            onClick={handleCallStaff}
+          >
+            <BellRing className={`size-3.5 ${callCompleted ? 'animate-bounce' : ''}`} />
+            {callCompleted ? 'スタッフ呼出中...' : '店員呼出'}
+          </Button>
         </div>
-        <Button
-          variant={callCompleted ? 'default' : 'outline'}
-          size="sm"
-          className="gap-1.5 text-xs"
-          disabled={isCallingStaff || isBilling}
-          onClick={handleCallStaff}
-        >
-          <BellRing className={`size-3.5 ${callCompleted ? 'animate-bounce' : ''}`} />
-          {callCompleted ? 'スタッフ呼出中...' : '店員呼出'}
-        </Button>
       </header>
 
       {/* カテゴリタブ（商品が1つ以上あるカテゴリのみ表示） */}
-      <nav className="sticky top-[53px] z-10 bg-background border-b px-4 py-2 flex gap-2 overflow-x-auto no-scrollbar">
-        {visibleCategories.map((cat) => (
-          <Button
-            key={cat.id}
-            size="sm"
-            variant={selectedCategory === cat.id ? 'default' : 'ghost'}
-            className="rounded-full shrink-0"
-            onClick={() => setSelectedCategory(cat.id)}
-          >
-            {cat.name}
-          </Button>
-        ))}
+      <nav className="sticky top-[53px] z-10 bg-background border-b">
+        <div className="max-w-lg sm:max-w-2xl mx-auto px-3 py-2 flex sm:flex-wrap gap-2 overflow-x-auto no-scrollbar">
+          {visibleCategories.map((cat) => (
+            <Button
+              key={cat.id}
+              size="sm"
+              variant={selectedCategory === cat.id ? 'default' : 'ghost'}
+              className="rounded-full shrink-0"
+              onClick={() => setSelectedCategory(cat.id)}
+            >
+              {cat.name}
+            </Button>
+          ))}
+        </div>
       </nav>
 
       {/* メニュー一覧 */}
@@ -294,9 +329,8 @@ export function OrderClient({
                     <img
                       src={item.image_url}
                       alt={item.name}
-                      className={`w-full h-full object-contain p-1 ${
-                        item.is_available === false ? 'opacity-50' : ''
-                      }`}
+                      className={`w-full h-full object-contain p-1 ${item.is_available === false ? 'opacity-50' : ''
+                        }`}
                     />
                   ) : isDrink ? (
                     <CupSoda className="size-6 text-muted-foreground/35" />
@@ -389,33 +423,42 @@ export function OrderClient({
 
       {/* 下部固定アクションバー */}
       <div className="fixed bottom-0 inset-x-0 z-20 bg-background border-t p-3 safe-area-pb">
-        <div className="max-w-lg sm:max-w-2xl mx-auto grid grid-cols-2 gap-3">
-          <Button
-            variant="outline"
-            className="h-12 flex items-center justify-between px-3"
-            onClick={() => {
-              setIsHistoryOpen(true)
-              refreshHistory() // 開いた瞬間も最新化
-            }}
-          >
-            <span className="flex items-center gap-1.5 text-xs font-medium">
-              <ReceiptText className="size-4 text-muted-foreground" />
-              注文履歴
-            </span>
-            <span className="font-bold text-sm">¥{historyTotalPrice.toLocaleString()}</span>
-          </Button>
+        <div className="max-w-lg sm:max-w-2xl mx-auto space-y-2">
+          {/* カートに商品があるときだけ未確定の案内を表示 */}
+          {cartTotalCount > 0 && !isBilling && (
+            <p className="text-xs text-center font-medium text-primary">
+              ※まだ注文は確定していません。「カート」を押して確定してください
+            </p>
+          )}
 
-          <Button
-            className="h-12 flex items-center justify-between px-3"
-            disabled={cartTotalCount === 0 || isBilling}
-            onClick={() => setIsCartOpen(true)}
-          >
-            <span className="flex items-center gap-1.5 text-xs font-medium">
-              <ShoppingBag className="size-4" />
-              カート ({cartTotalCount})
-            </span>
-            <span className="font-bold text-sm">¥{cartTotalPrice.toLocaleString()}</span>
-          </Button>
+          <div className="grid grid-cols-2 gap-3">
+            <Button
+              variant="outline"
+              className="h-12 flex items-center justify-between px-3"
+              onClick={() => {
+                setIsHistoryOpen(true)
+                refreshHistory() // 開いた瞬間も最新化
+              }}
+            >
+              <span className="flex items-center gap-1.5 text-xs font-medium">
+                <ReceiptText className="size-4 text-muted-foreground" />
+                注文履歴
+              </span>
+              <span className="font-bold text-sm">¥{historyTotalPrice.toLocaleString()}</span>
+            </Button>
+
+            <Button
+              className="h-12 flex items-center justify-between px-3"
+              disabled={cartTotalCount === 0 || isBilling}
+              onClick={() => setIsCartOpen(true)}
+            >
+              <span className="flex items-center gap-1.5 text-xs font-medium">
+                <ShoppingBag className="size-4" />
+                カート ({cartTotalCount})
+              </span>
+              <span className="font-bold text-sm">¥{cartTotalPrice.toLocaleString()}</span>
+            </Button>
+          </div>
         </div>
       </div>
 

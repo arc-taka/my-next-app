@@ -172,3 +172,69 @@ export async function updateMenuOrder(orderedIds: string[]) {
     return { success: false, error: err.message ?? '並び順の保存に失敗しました。' }
   }
 }
+
+// 6. カテゴリ名の更新（店長のみ）
+export async function updateMenuCategory(categoryId: string, name: string) {
+  try {
+    const supabase = await verifyAdmin()
+
+    if (!name.trim()) {
+      return { success: false, error: 'カテゴリ名を入力してください。' }
+    }
+
+    const { error } = await supabase
+      .from('menu_categories')
+      .update({ name: name.trim() })
+      .eq('id', categoryId)
+
+    if (error) throw new Error(error.message)
+
+    revalidatePath('/menu')
+    return { success: true }
+  } catch (err: any) {
+    return { success: false, error: err.message ?? 'カテゴリ名の更新に失敗しました。' }
+  }
+}
+
+// 7. カテゴリの削除（店長のみ・紐づく商品は未分類にする）
+export async function deleteMenuCategory(categoryId: string) {
+  try {
+    const supabase = await verifyAdmin()
+
+    // 紐づく商品の category_id を null に戻す（外部キー制約エラー防止）
+    const { error: unlinkError } = await supabase
+      .from('menu_items')
+      .update({ category_id: null })
+      .eq('category_id', categoryId)
+
+    if (unlinkError) throw new Error(unlinkError.message)
+
+    const { error } = await supabase.from('menu_categories').delete().eq('id', categoryId)
+    if (error) throw new Error(error.message)
+
+    revalidatePath('/menu')
+    return { success: true }
+  } catch (err: any) {
+    return { success: false, error: err.message ?? 'カテゴリの削除に失敗しました。' }
+  }
+}
+
+// 8. カテゴリの表示順を一括更新（店長のみ）
+export async function updateCategoryOrder(orderedIds: string[]) {
+  try {
+    const supabase = await verifyAdmin()
+
+    const updates = orderedIds.map((id, index) =>
+      supabase.from('menu_categories').update({ sort_order: index }).eq('id', id)
+    )
+
+    const results = await Promise.all(updates)
+    const firstError = results.find((r) => r.error)?.error
+    if (firstError) throw new Error(firstError.message)
+
+    revalidatePath('/menu')
+    return { success: true }
+  } catch (err: any) {
+    return { success: false, error: err.message ?? 'カテゴリの並び順保存に失敗しました。' }
+  }
+}

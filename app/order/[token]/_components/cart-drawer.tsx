@@ -149,7 +149,7 @@ export function CartDrawer({
                 送信中...
               </>
             ) : (
-              '注文を確定する'
+              'ご注文を確定する'
             )}
           </Button>
         </div>
