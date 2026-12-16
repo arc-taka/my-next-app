@@ -28,11 +28,15 @@ export default function RootLayout({
           {children}
         </div>
 
-        <footer className="border-t bg-background mt-12">
-          <div className="max-w-6xl mx-auto px-4 py-6 text-center text-xs text-muted-foreground">
-            © 2026 飲食店向け店舗管理システム
-          </div>
-        </footer>
+        <Suspense fallback={null}>
+          <NavbarWrapper>
+            <footer className="border-t bg-background mt-12">
+              <div className="max-w-6xl mx-auto px-4 py-6 text-center text-xs text-muted-foreground">
+                © 2026 飲食店向け店舗管理システム
+              </div>
+            </footer>
+          </NavbarWrapper>
+        </Suspense>
 
         {/* ★ トースト通知の表示領域を追加 */}
         <Toaster position="bottom-right" richColors />
