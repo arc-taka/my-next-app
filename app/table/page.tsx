@@ -27,7 +27,20 @@ import {
   MoveHorizontal,
 } from "lucide-react";
 
-// DBの行データ(スネークケース)を画面用の型(キャメルケース)に変換する関数
+// 1. セッション情報の型定義を追加
+type ActiveSession = {
+  id: string;
+  table_id: string;
+  session_token: string;
+  guest_count: number;
+  started_at: string;
+  limit_minutes: number;
+  staff: string | null;
+  memo: string | null;
+  reservation_id: string | null;
+};
+
+// 2. restaurant_tables のマッピング（滞在情報はセッション側から合体させるため基本値のみ）
 const mapRowToTable = (row: any): TableItem => ({
   id: row.id,
   name: row.name,
@@ -37,38 +50,32 @@ const mapRowToTable = (row: any): TableItem => ({
   x: row.x,
   y: row.y,
   status: row.status,
-  seatedAt: row.seated_at ? Number(row.seated_at) : null,
+  seatedAt: null,
   limitMinutes: row.limit_minutes,
-  guests: row.guests ?? undefined,
-  staff: row.staff ?? undefined,
-  memo: row.memo ?? undefined,
+  guests: undefined,
+  staff: undefined,
+  memo: undefined,
 });
 
 export default function TableManagementPage() {
-  const [tables, setTables] = useState<TableItem[]>([]);
+  const [rawTables, setRawTables] = useState<TableItem[]>([]);
+  const [sessionsByTableId, setSessionsByTableId] = useState<Record<string, ActiveSession>>({});
 
-  // ▼▼▼ ここから追加 ▼▼▼
-  // 着席中テーブルのセッション情報（table_id をキーにして保持）
-  const [sessionsByTableId, setSessionsByTableId] = useState<
-    Record<string, { id: string; session_token: string }>
-  >({});
-
-  // アクティブなセッション一覧を取得
+  // アクティブなセッション一覧を取得（新しいカラムも含めて取得）
   const fetchActiveSessions = async () => {
     const { data } = await supabase
       .from("table_sessions")
-      .select("id, table_id, session_token")
+      .select("id, table_id, session_token, guest_count, started_at, limit_minutes, staff, memo, reservation_id")
       .eq("status", "active");
 
     if (data) {
-      const map: Record<string, { id: string; session_token: string }> = {};
+      const map: Record<string, ActiveSession> = {};
       data.forEach((s) => {
-        map[s.table_id] = { id: s.id, session_token: s.session_token };
+        map[s.table_id] = s;
       });
       setSessionsByTableId(map);
     }
   };
-  // ▲▲▲ ここまで追加 ▲▲▲
 
   // DBから全テーブルを取得する関数
   const fetchTables = async () => {
@@ -76,20 +83,25 @@ export default function TableManagementPage() {
       .from("restaurant_tables")
       .select("*")
       .order("created_at", { ascending: true });
-    if (data) setTables(data.map(mapRowToTable));
+    if (data) setRawTables(data.map(mapRowToTable));
   };
 
   useEffect(() => {
     fetchTables();
-    fetchActiveSessions(); // ← この1行を追加！
+    fetchActiveSessions();
 
-    // Supabaseのリアルタイム変更を監視して自動更新
+    // restaurant_tables と table_sessions の両方をリアルタイム監視
     const channel = supabase
-      .channel("tables-realtime")
+      .channel("tables-and-sessions-realtime")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "restaurant_tables" },
         () => fetchTables()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "table_sessions" },
+        () => fetchActiveSessions()
       )
       .subscribe();
 
@@ -97,6 +109,22 @@ export default function TableManagementPage() {
       supabase.removeChannel(channel);
     };
   }, []);
+
+  // ★ rawTables と sessionsByTableId を合体させて画面用の tables を生成
+  const tables: TableItem[] = rawTables.map((t) => {
+    const session = sessionsByTableId[t.id];
+    if (t.status === "occupied" && session) {
+      return {
+        ...t,
+        seatedAt: new Date(session.started_at).getTime(),
+        guests: session.guest_count,
+        limitMinutes: session.limit_minutes ?? t.limitMinutes,
+        staff: session.staff ?? undefined,
+        memo: session.memo ?? undefined,
+      };
+    }
+    return t;
+  });
 
   const [isEditMode, setIsEditMode] = useState(false);
   // ↓ 初期値を Date.now() ではなく null にする
@@ -143,7 +171,7 @@ export default function TableManagementPage() {
     const newX = Math.round(Math.max(0, target.x + delta.x) / 20) * 20;
     const newY = Math.round(Math.max(0, target.y + delta.y) / 20) * 20;
 
-    setTables((prev) => prev.map((t) => (t.id === target.id ? { ...t, x: newX, y: newY } : t)));
+    setRawTables((prev) => prev.map((t) => (t.id === target.id ? { ...t, x: newX, y: newY } : t)));
     await supabase.from("restaurant_tables").update({ x: newX, y: newY }).eq("id", target.id);
   };
 
@@ -167,7 +195,7 @@ export default function TableManagementPage() {
       limit_minutes: presets[shape].limit_minutes,
     };
 
-    setTables((prev) => [...prev, mapRowToTable(newRow)]);
+    setRawTables((prev) => [...prev, mapRowToTable(newRow)]);
     await supabase.from("restaurant_tables").insert(newRow);
   };
 
@@ -176,12 +204,12 @@ export default function TableManagementPage() {
     const target = tables.find((t) => t.id === id);
     if (!target) return;
     const nextVal = !target.isVertical;
-    setTables((prev) => prev.map((t) => (t.id === id ? { ...t, isVertical: nextVal } : t)));
+    setRawTables((prev) => prev.map((t) => (t.id === id ? { ...t, isVertical: nextVal } : t)));
     await supabase.from("restaurant_tables").update({ is_vertical: nextVal }).eq("id", id);
   };
 
   const handleDeleteTable = async (id: string) => {
-    setTables((prev) => prev.filter((t) => t.id !== id));
+    setRawTables((prev) => prev.filter((t) => t.id !== id));
     await supabase.from("restaurant_tables").delete().eq("id", id);
   };
 
@@ -192,72 +220,64 @@ export default function TableManagementPage() {
   };
 
   // 4. 着席確定のDB保存
-    const handleSeat = async (guests: number, limit: number, staff: string, memo: string) => {
-    if (!selectedTableId) return
-    const nowTime = Date.now()
-    const updates = {
-      status: "occupied",
-      seated_at: nowTime,
-      guests,
-      limit_minutes: limit,
-      staff,
-      memo: memo || null,
-    }
+  const handleSeat = async (guests: number, limit: number, staff: string, memo: string) => {
+    if (!selectedTableId) return;
+    const nowIso = new Date().toISOString();
 
-    // 1. 既存のテーブル状態更新
-    setTables((prev) =>
-      prev.map((t) =>
-        t.id === selectedTableId
-          ? { ...t, status: "occupied", seatedAt: nowTime, guests, limitMinutes: limit, staff, memo }
-          : t
-      )
-    )
-    await supabase.from("restaurant_tables").update(updates).eq("id", selectedTableId)
-
-    // 2. ★追加：新しいテーブルセッション（QRトークン）を発行
-    // （念のため古い未終了セッションがあれば閉じる）
+    // 1. 既存の未終了セッションがあれば閉じる
     await supabase
       .from("table_sessions")
-      .update({ status: "closed", closed_at: new Date().toISOString() })
+      .update({ status: "closed", closed_at: nowIso })
       .eq("table_id", selectedTableId)
-      .neq("status", "closed")
+      .neq("status", "closed");
 
+    // 2. table_sessions に滞在情報・制限時間・担当者・メモをまとめて保存
     const { data: newSession } = await supabase
       .from("table_sessions")
       .insert({
         table_id: selectedTableId,
         guest_count: guests,
+        limit_minutes: limit,
+        staff: staff || null,
+        memo: memo || null,
+        started_at: nowIso,
         status: "active",
       })
-      .select("id, table_id, session_token")
-      .single()
+      .select("id, table_id, session_token, guest_count, started_at, limit_minutes, staff, memo, reservation_id")
+      .single();
 
     if (newSession) {
       setSessionsByTableId((prev) => ({
         ...prev,
-        [selectedTableId]: { id: newSession.id, session_token: newSession.session_token },
-      }))
+        [selectedTableId]: newSession,
+      }));
     }
-    // ※QRコードをすぐ見せたい場合は、ここで setSelectedTableId(null) を呼ばずモーダルを開いたままにするのも便利です！
-    //setSelectedTableId(null);
-  }
+
+    // 3. restaurant_tables はステータスのみ occupied に更新
+    setRawTables((prev) =>
+      prev.map((t) => (t.id === selectedTableId ? { ...t, status: "occupied" } : t))
+    );
+    await supabase
+      .from("restaurant_tables")
+      .update({ status: "occupied" })
+      .eq("id", selectedTableId);
+  };
 
   // 5. お会計のDB保存
   const handleCheckout = async () => {
-    if (!selectedTableId) return
-    const activeSession = sessionsByTableId[selectedTableId]
+    if (!selectedTableId) return;
+    const activeSession = sessionsByTableId[selectedTableId];
 
-    setTables((prev) =>
-      prev.map((t) => (t.id === selectedTableId ? { ...t, status: "cleaning", seatedAt: null } : t))
-    )
-    setSelectedTableId(null)
+    setRawTables((prev) =>
+      prev.map((t) => (t.id === selectedTableId ? { ...t, status: "cleaning" } : t))
+    );
+    setSelectedTableId(null);
 
     await supabase
       .from("restaurant_tables")
-      .update({ status: "cleaning", seated_at: null })
-      .eq("id", selectedTableId)
+      .update({ status: "cleaning" })
+      .eq("id", selectedTableId);
 
-    // ★追加：セッションを終了し、過去のQRコードからの追加注文をブロック
     if (activeSession) {
       await supabase
         .from("table_sessions")
@@ -266,71 +286,56 @@ export default function TableManagementPage() {
           closed_at: new Date().toISOString(),
           is_calling: false,
         })
-        .eq("id", activeSession.id)
+        .eq("id", activeSession.id);
+
+      // もし予約と紐づいていたセッションなら、予約ステータスも 'paid' に更新
+      if (activeSession.reservation_id) {
+        await supabase
+          .from("reservations")
+          .update({ status: "paid" })
+          .eq("id", activeSession.reservation_id);
+      }
 
       setSessionsByTableId((prev) => {
-        const next = { ...prev }
-        delete next[selectedTableId]
-        return next
-      })
+        const next = { ...prev };
+        delete next[selectedTableId];
+        return next;
+      });
     }
-  }
+  };
 
-  // 6. 片付け完了のDB保存（滞在制限時間も席タイプ別の初期値にリセット）
+  // 6. 片付け完了のDB保存
   const handleCleanComplete = async () => {
     if (!selectedTableId) return;
 
-    const target = tables.find((t) => t.id === selectedTableId);
-    const defaultLimits: Record<TableShape, number> = {
-      counter: 60,
-      table2: 60,
-      table4: 60,
-    };
-    const defaultLimit = target ? defaultLimits[target.shape] : 90;
-
-    setTables((prev) =>
-      prev.map((t) =>
-        t.id === selectedTableId
-          ? {
-              ...t,
-              status: "available",
-              seatedAt: null,
-              limitMinutes: defaultLimit,
-              guests: undefined,
-              staff: undefined,
-              memo: undefined,
-            }
-          : t
-      )
+    setRawTables((prev) =>
+      prev.map((t) => (t.id === selectedTableId ? { ...t, status: "available" } : t))
     );
     setSelectedTableId(null);
 
     await supabase
       .from("restaurant_tables")
-      .update({
-        status: "available",
-        seated_at: null,
-        limit_minutes: defaultLimit,
-        guests: null,
-        staff: null,
-        memo: null,
-      })
+      .update({ status: "available" })
       .eq("id", selectedTableId);
   };
 
-  // 7. 時間延長・短縮のDB保存（モーダルは開いたまま）
+  // 7. 時間延長・短縮のDB保存（table_sessions.limit_minutes を更新）
   const handleExtendTime = async (addMinutes: number) => {
-    const target = tables.find((t) => t.id === selectedTableId);
-    if (!target) return;
-    const nextLimit = Math.max(1, target.limitMinutes + addMinutes);
+    if (!selectedTableId) return;
+    const activeSession = sessionsByTableId[selectedTableId];
+    if (!activeSession) return;
 
-    setTables((prev) =>
-      prev.map((t) => (t.id === target.id ? { ...t, limitMinutes: nextLimit } : t))
-    );
+    const nextLimit = Math.max(1, activeSession.limit_minutes + addMinutes);
+
+    setSessionsByTableId((prev) => ({
+      ...prev,
+      [selectedTableId]: { ...activeSession, limit_minutes: nextLimit },
+    }));
+
     await supabase
-      .from("restaurant_tables")
+      .from("table_sessions")
       .update({ limit_minutes: nextLimit })
-      .eq("id", target.id);
+      .eq("id", activeSession.id);
   };
 
   // 現在選択されているテーブルのデータを取得
@@ -431,24 +436,21 @@ export default function TableManagementPage() {
         </Card>
 
         <Card
-          className={`shadow-xs transition-colors ${
-            cleaningCount > 0 ? 'bg-amber-50/70 border-amber-300' : ''
-          }`}
+          className={`shadow-xs transition-colors ${cleaningCount > 0 ? 'bg-amber-50/70 border-amber-300' : ''
+            }`}
         >
           <CardContent className="p-3.5">
             <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
               <span>片付け待ち</span>
               <Sparkles
-                className={`size-3.5 ${
-                  cleaningCount > 0 ? 'text-amber-600' : 'text-muted-foreground'
-                }`}
+                className={`size-3.5 ${cleaningCount > 0 ? 'text-amber-600' : 'text-muted-foreground'
+                  }`}
               />
             </div>
             <div className="mt-1.5 flex items-baseline gap-1">
               <span
-                className={`text-2xl font-bold ${
-                  cleaningCount > 0 ? 'text-amber-600' : 'text-muted-foreground'
-                }`}
+                className={`text-2xl font-bold ${cleaningCount > 0 ? 'text-amber-600' : 'text-muted-foreground'
+                  }`}
               >
                 {cleaningCount}
               </span>
@@ -514,10 +516,10 @@ export default function TableManagementPage() {
             height: '560px',
             ...(isEditMode
               ? {
-                  backgroundImage:
-                    'linear-gradient(to right, rgba(148, 163, 184, 0.25) 1px, transparent 1px), linear-gradient(to bottom, rgba(148, 163, 184, 0.25) 1px, transparent 1px)',
-                  backgroundSize: '20px 20px',
-                }
+                backgroundImage:
+                  'linear-gradient(to right, rgba(148, 163, 184, 0.25) 1px, transparent 1px), linear-gradient(to bottom, rgba(148, 163, 184, 0.25) 1px, transparent 1px)',
+                backgroundSize: '20px 20px',
+              }
               : {}),
           }}
         >

@@ -85,6 +85,7 @@ import {
   formatBusinessTime,
 } from '@/utils/timeHelper';
 import { ReservationListView } from '@/components/ReservationListView';
+import { OrderSessionPanel } from '@/app/table/OrderSessionPanel';
 
 function formatTime(startMinutes: number) {
   return formatBusinessTime(startMinutes);
@@ -109,13 +110,12 @@ function DraggableUnassignedCard({
       {...listeners}
       {...attributes}
       onClick={() => onSelect(reservation)}
-      className={`p-2.5 rounded-md border border-amber-500/40 bg-amber-500/5 hover:bg-amber-500/10 cursor-grab active:cursor-grabbing transition-all space-y-1.5 select-none touch-none ${isDragging ? 'opacity-40 ring-2 ring-primary' : ''
-        }`}
+      className={`p-2.5 rounded-lg border border-amber-300 border-l-4 border-l-amber-500 bg-amber-50 text-amber-950 shadow-xs hover:bg-amber-100/70 hover:shadow-sm cursor-grab active:cursor-grabbing transition-all space-y-1.5 select-none touch-none ${isDragging ? 'opacity-40 ring-2 ring-primary' : ''}`}
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1">
           <GripVertical className="w-4 h-4 text-muted-foreground -ml-1" />
-          <Badge variant="outline" className="text-xs font-semibold bg-background">
+          <Badge variant="outline" className="text-[11px] font-semibold bg-amber-500/15 text-amber-800 border-amber-500/30">
             {formatBusinessTime(reservation.startMinutes)}〜
           </Badge>
         </div>
@@ -205,6 +205,32 @@ export default function ReservationsPage() {
   const [selectedRes, setSelectedRes] = useState<Reservation | null>(null);
   const [isNewOpen, setIsNewOpen] = useState(false);
 
+  const [activeResSession, setActiveResSession] = useState<{
+    id: string;
+    session_token: string;
+  } | null>(null);
+
+  // 着席中の予約を選択したとき、紐づく active な table_sessions を取得する
+  useEffect(() => {
+    if (!selectedRes || selectedRes.status !== 'seated') {
+      setActiveResSession(null);
+      return;
+    }
+
+    const fetchSession = async () => {
+      const { data } = await supabase
+        .from('table_sessions')
+        .select('id, session_token')
+        .eq('reservation_id', selectedRes.id)
+        .eq('status', 'active')
+        .maybeSingle();
+
+      setActiveResSession(data ?? null);
+    };
+
+    fetchSession();
+  }, [selectedRes]);
+
   const supabase = createClient();
 
   // ★ 今日の日付を 'YYYY-MM-DD' 形式で初期セットする state
@@ -215,6 +241,47 @@ export default function ReservationsPage() {
   useEffect(() => {
     setCurrentDate(getTodayBusinessDate());
   }, []);
+
+  const [nowMinutes, setNowMinutes] = useState<number | null>(null);
+  useEffect(() => {
+    const updateNow = () => {
+      const now = new Date();
+      const rawHour = now.getHours();
+      const min = now.getMinutes();
+      const businessDate = new Date(now);
+      if (rawHour < START_HOUR) {
+        businessDate.setDate(businessDate.getDate() - 1);
+      }
+      const businessDateStr = getTodayBusinessDate();
+      if (currentDate && currentDate !== businessDateStr) {
+        setNowMinutes(null);
+        return;
+      }
+      const adjustedHour = rawHour < START_HOUR ? rawHour + 24 : rawHour;
+      const elapsed = (adjustedHour - START_HOUR) * 60 + min;
+      const maxMinutes = TOTAL_SLOTS * SLOT_MINUTES;
+      if (elapsed >= 0 && elapsed <= maxMinutes) {
+        setNowMinutes(elapsed);
+      } else {
+        setNowMinutes(null);
+      }
+    };
+    updateNow();
+    const timer = setInterval(updateNow, 60 * 1000);
+    return () => clearInterval(timer);
+  }, [currentDate]);
+  // 選択中の予約（selectedRes）の時間超過・まもなく終了判定
+  const selectedEndMinutes = selectedRes ? selectedRes.startMinutes + selectedRes.durationMinutes : 0;
+  const selectedRemainingMinutes =
+    selectedRes && nowMinutes !== null ? selectedEndMinutes - nowMinutes : null;
+  const isSelectedSeated = selectedRes?.status === 'seated';
+  const isSelectedOvertime =
+    isSelectedSeated && selectedRemainingMinutes !== null && selectedRemainingMinutes <= 0;
+  const isSelectedWarning =
+    isSelectedSeated &&
+    selectedRemainingMinutes !== null &&
+    selectedRemainingMinutes > 0 &&
+    selectedRemainingMinutes <= 15;
 
   // 1. MOCK_TABLES の代わりに state を定義
   const [tables, setTables] = useState<Table[]>([]);
@@ -711,6 +778,94 @@ export default function ReservationsPage() {
     toast.info(`${selectedRes.customerName} の予約をキャンセルしました`);
   };
 
+  const handleCheckInReservation = async () => {
+    if (!selectedRes) return;
+    if (!selectedRes.tableId) {
+      toast.error('先にテーブルを割り当ててください');
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    // ★ 追加：対象テーブルが現在「空席(available)」かチェックする
+    const { data: targetTable, error: tableError } = await supabase
+      .from('restaurant_tables')
+      .select('name, status')
+      .eq('id', selectedRes.tableId)
+      .single();
+
+    if (tableError || !targetTable) {
+      setIsSubmitting(false);
+      toast.error('テーブル情報の確認に失敗しました');
+      return;
+    }
+
+    if (targetTable.status !== 'available') {
+      setIsSubmitting(false);
+      const statusLabel =
+        targetTable.status === 'occupied' ? '食事中（別のお客様が利用中）' : '片付け待ち';
+      toast.error(`${targetTable.name} は現在「${statusLabel}」のため案内できません`);
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+
+    // 1. 該当テーブルに万が一古い未終了セッションが残っていれば閉じる
+    await supabase
+      .from('table_sessions')
+      .update({ status: 'closed', closed_at: nowIso })
+      .eq('table_id', selectedRes.tableId)
+      .neq('status', 'closed');
+
+    // 2. 新しい注文用セッションを作成（reservation_id と滞在情報をセット）
+    const { data: newSession, error: sessionError } = await supabase
+      .from('table_sessions')
+      .insert({
+        table_id: selectedRes.tableId,
+        reservation_id: selectedRes.id,
+        guest_count: selectedRes.partySize,
+        limit_minutes: selectedRes.durationMinutes,
+        memo: selectedRes.note || null,
+        status: 'active',
+        started_at: nowIso,
+      })
+      .select('id, session_token')
+      .single();
+
+    if (sessionError || !newSession) {
+      setIsSubmitting(false);
+      toast.error('QRセッションの発行に失敗しました');
+      return;
+    }
+
+    // 3. restaurant_tables を「食事中(occupied)」に更新
+    await supabase
+      .from('restaurant_tables')
+      .update({ status: 'occupied' })
+      .eq('id', selectedRes.tableId);
+
+    // 4. reservations のステータスを「着席中(seated)」に更新
+    const { error: resError } = await supabase
+      .from('reservations')
+      .update({ status: 'seated' })
+      .eq('id', selectedRes.id);
+
+    setIsSubmitting(false);
+
+    if (resError) {
+      toast.error('予約ステータスの更新に失敗しました');
+      return;
+    }
+
+    // 5. 画面の状態を更新（パネルを開いたまま QRコードを表示）
+    setReservations((prev) =>
+      prev.map((r) => (r.id === selectedRes.id ? { ...r, status: 'seated' } : r))
+    );
+    setSelectedRes({ ...selectedRes, status: 'seated' });
+    setActiveResSession(newSession);
+    toast.success(`${selectedRes.customerName} 様を着席処理し、注文QRを発行しました`);
+  };
+
   // 新規予約フォームの選択テーブル名を取得
   const selectedNewTableLabel =
     newForm.tableId === 'unassigned'
@@ -819,17 +974,25 @@ export default function ReservationsPage() {
             {view === 'timeline' && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <div className="flex items-center gap-4">
+                  <div className="flex flex-wrap items-center gap-4">
                     <span className="flex items-center gap-1.5">
-                      <span className="w-3 h-3 rounded-sm bg-blue-500/20 border-l-2 border-blue-500" />
+                      <span className="w-3 h-3 rounded-sm bg-emerald-50 border border-emerald-200 border-l-2 border-l-emerald-500" />
                       予約確定（来店前）
                     </span>
                     <span className="flex items-center gap-1.5">
-                      <span className="w-3 h-3 rounded-sm bg-emerald-500/20 border-l-2 border-emerald-600" />
+                      <span className="w-3 h-3 rounded-sm bg-sky-50 border border-sky-200 border-l-2 border-l-sky-600" />
                       着席中（QR発行済）
                     </span>
                     <span className="flex items-center gap-1.5">
-                      <span className="w-3 h-3 rounded-sm bg-slate-200 border-l-2 border-slate-400" />
+                      <span className="w-3 h-3 rounded-sm bg-orange-50 border border-orange-300 border-l-2 border-l-orange-500" />
+                      まもなく終了（残り15分以内）
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="w-3 h-3 rounded-sm bg-red-50 border border-red-400 border-l-2 border-l-red-600" />
+                      時間超過
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="w-3 h-3 rounded-sm bg-slate-100 border border-slate-300 border-l-2 border-l-slate-400" />
                       会計済
                     </span>
                   </div>
@@ -858,6 +1021,7 @@ export default function ReservationsPage() {
               <ReservationListView
                 reservations={reservations}
                 tables={tables}
+                currentDate={currentDate}
                 onSelectReservation={handleSelectReservation}
               />
             )}
@@ -871,7 +1035,7 @@ export default function ReservationsPage() {
               style={{
                 width: `${(activeDragRes.durationMinutes / SLOT_MINUTES) * SLOT_WIDTH_PX}px`,
               }}
-              className="h-11 rounded-md border-l-4 border-blue-600 bg-blue-500/90 text-white px-2.5 py-1 text-xs shadow-xl flex items-center justify-between pointer-events-none"
+              className="h-11 rounded-md border border-emerald-300 border-l-4 border-l-emerald-600 bg-emerald-50/95 text-emerald-950 px-2.5 py-1 text-xs shadow-xl flex items-center justify-between pointer-events-none"
             >
               <div className="flex items-center gap-1.5 truncate">
                 <span className="font-semibold truncate">{activeDragRes.customerName}</span>
@@ -891,6 +1055,7 @@ export default function ReservationsPage() {
       {/* 3. 右スライドパネル：予約詳細 */}
       {/* 3. 右スライドパネル：予約詳細・編集・キャンセル */}
       <Sheet
+        modal={false}
         open={!!selectedRes}
         onOpenChange={(open) => {
           if (!open) {
@@ -899,83 +1064,132 @@ export default function ReservationsPage() {
           }
         }}
       >
-        <SheetContent className="sm:max-w-md flex flex-col justify-between overflow-y-auto">
+        <SheetContent hideOverlay className="sm:max-w-md flex flex-col justify-between overflow-y-auto shadow-2xl border-l-2 border-border">
           {selectedRes && !isEditing && (
             /* --- 閲覧モード --- */
             <>
-              <div className="space-y-6">
-                <SheetHeader>
-                  <div className="flex items-center justify-between pr-6">
-                    <div className="flex items-center gap-2">
-                      <Badge>
-                        {selectedRes.status === 'confirmed' && '来店前'}
-                        {selectedRes.status === 'seated' && '着席・QR発行済'}
-                        {selectedRes.status === 'paid' && '会計済'}
-                        {selectedRes.status === 'canceled' && 'キャンセル済'}
-                      </Badge>
-                      <span className="text-sm text-muted-foreground">
-                        {formatBusinessTime(selectedRes.startMinutes)} 〜（{selectedRes.durationMinutes}分）
-                      </span>
+              <div className="space-y-5">
+                <div
+                  className={`rounded-lg border border-l-4 p-4 shadow-xs ${!selectedRes.tableId && selectedRes.status !== 'canceled' && selectedRes.status !== 'paid' ? 'bg-amber-50/80 border-amber-300 border-l-amber-500' : isSelectedOvertime ? 'bg-red-50/80 border-red-300 border-l-red-600' : isSelectedWarning ? 'bg-orange-50/80 border-orange-300 border-l-orange-500' : selectedRes.status === 'confirmed' ? 'bg-emerald-50/70 border-emerald-200 border-l-emerald-500' : selectedRes.status === 'seated' ? 'bg-sky-50/70 border-sky-200 border-l-sky-600' : selectedRes.status === 'paid' ? 'bg-slate-100/80 border-slate-300 border-l-slate-400' : 'bg-muted/30 border-border border-l-destructive'}`}
+                >
+                  <SheetHeader className="p-0 space-y-2">
+                    <div className="flex items-center justify-between pr-6">
+                      <div className="flex items-center gap-2">
+                        {!selectedRes.tableId && selectedRes.status !== 'canceled' && selectedRes.status !== 'paid' ? (
+                          <Badge variant="outline" className="text-[11px] font-semibold bg-amber-500/15 text-amber-800 border-amber-500/30">
+                            未配席（来店前）
+                          </Badge>
+                        ) : isSelectedOvertime ? (
+                          <Badge variant="outline" className="text-[11px] font-semibold bg-red-600 text-white border-red-600">
+                            時間超過
+                          </Badge>
+                        ) : isSelectedWarning ? (
+                          <Badge variant="outline" className="text-[11px] font-semibold bg-orange-500/15 text-orange-800 border-orange-500/30">
+                            まもなく終了
+                          </Badge>
+                        ) : (
+                          <>
+                            {selectedRes.status === 'confirmed' && (
+                              <Badge variant="outline" className="text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 border-emerald-500/20">
+                                来店前
+                              </Badge>
+                            )}
+                            {selectedRes.status === 'seated' && (
+                              <Badge variant="outline" className="text-[11px] font-semibold bg-sky-500/15 text-sky-800 border-sky-500/20">
+                                着席・QR発行済
+                              </Badge>
+                            )}
+                            {selectedRes.status === 'paid' && (
+                              <Badge variant="outline" className="text-[11px] font-semibold bg-slate-100 text-slate-600 border-slate-300">
+                                会計済
+                              </Badge>
+                            )}
+                            {selectedRes.status === 'canceled' && (
+                              <Badge variant="destructive" className="text-[11px] font-semibold">
+                                キャンセル済
+                              </Badge>
+                            )}
+                          </>
+                        )}
+                        <span className="text-xs font-mono font-semibold text-muted-foreground">
+                          {formatBusinessTime(selectedRes.startMinutes)} 〜（{selectedRes.durationMinutes}分）
+                        </span>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="gap-1.5 h-7 px-2 text-xs hover:bg-background/80"
+                        onClick={() => setIsEditing(true)}
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        編集
+                      </Button>
                     </div>
-                    {/* 編集モードへ切り替えボタン */}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="gap-1.5 h-8"
-                      onClick={() => setIsEditing(true)}
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      編集
-                    </Button>
-                  </div>
-                  <SheetTitle className="text-xl pt-1">{selectedRes.customerName}</SheetTitle>
-                  <SheetDescription className="flex items-center gap-4 pt-1">
-                    <span className="flex items-center gap-1 text-foreground font-medium">
-                      <Users className="w-4 h-4 text-muted-foreground" />
-                      {selectedRes.partySize}名
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Phone className="w-4 h-4 text-muted-foreground" />
-                      {selectedRes.customerPhone || '電話番号なし'}
-                    </span>
-                  </SheetDescription>
-                </SheetHeader>
-
-                <div className="space-y-3 border-t border-border pt-4">
-                  <div className="text-xs text-muted-foreground">
-                    割り当て席：
-                    <strong className="text-foreground ml-1">
-                      {tables.find((t) => t.id === selectedRes.tableId)?.name ?? '未配席'}
-                    </strong>
-                  </div>
-
-                  <div className="flex gap-2">
-                    {selectedRes.hasBirthday && (
-                      <Badge variant="secondary" className="bg-pink-500/10 text-pink-700 gap-1">
-                        <Cake className="w-3.5 h-3.5" /> 誕生日・記念日
-                      </Badge>
-                    )}
-                    {selectedRes.hasAllergy && (
-                      <Badge variant="secondary" className="bg-amber-500/10 text-amber-700 gap-1">
-                        <AlertTriangle className="w-3.5 h-3.5" /> アレルギー注意
+                    <SheetTitle className="text-xl pt-0.5">{selectedRes.customerName}</SheetTitle>
+                    <SheetDescription className="flex items-center gap-4 pt-0.5">
+                      <span className="flex items-center gap-1 text-foreground font-medium">
+                        <Users className="w-4 h-4 text-muted-foreground" />
+                        {selectedRes.partySize}名
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <Phone className="w-4 h-4 text-muted-foreground" />
+                        {selectedRes.customerPhone || '電話番号なし'}
+                      </span>
+                    </SheetDescription></SheetHeader>
+                </div>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between text-xs bg-muted/30 border border-border rounded-md px-3 py-2">
+                    <span className="text-muted-foreground font-medium">割り当て席</span>
+                    {tables.find((t) => t.id === selectedRes.tableId) ? (
+                      <span className="font-semibold text-sm text-foreground">
+                        {tables.find((t) => t.id === selectedRes.tableId)?.name}
+                      </span>
+                    ) : (
+                      <Badge variant="outline" className="text-[11px] font-semibold bg-amber-500/15 text-amber-800 border-amber-500/30">
+                        未配席
                       </Badge>
                     )}
                   </div>
-
-                  <div className="bg-muted/50 p-3 rounded-md space-y-1">
+                  {(selectedRes.hasBirthday || selectedRes.hasAllergy) && (
+                    <div className="flex flex-wrap gap-2">
+                      {selectedRes.hasBirthday && (
+                        <Badge variant="outline" className="bg-pink-500/10 text-pink-700 border-pink-500/20 text-[11px] font-semibold gap-1">
+                          <Cake className="w-3.5 h-3.5" /> 誕生日・記念日
+                        </Badge>
+                      )}
+                      {selectedRes.hasAllergy && (
+                        <Badge variant="outline" className="bg-amber-500/10 text-amber-700 border-amber-500/20 text-[11px] font-semibold gap-1">
+                          <AlertTriangle className="w-3.5 h-3.5" /> アレルギー注意
+                        </Badge>
+                      )}
+                    </div>
+                  )}
+                  <div className="bg-muted/40 border border-border p-3 rounded-lg space-y-1">
                     <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                       <FileText className="w-3.5 h-3.5" /> 店舗メモ
                     </div>
                     <p className="text-sm">{selectedRes.note || '特記事項なし'}</p>
                   </div>
-                </div>
+
+                  {/* ★ 1. ここに追加：着席中ならQRコード＆注文明細パネルを表示 */}
+                  {selectedRes.status === 'seated' && activeResSession && (
+                    <OrderSessionPanel
+                      sessionId={activeResSession.id}
+                      sessionToken={activeResSession.session_token}
+                    />
+                  )}</div>
               </div>
 
               <SheetFooter className="flex-col sm:flex-col gap-2 border-t border-border pt-4">
+                {/* ★ 2. ここのボタンに onClick と disabled を追加 */}
                 {selectedRes.status === 'confirmed' && (
-                  <Button className="w-full gap-2 bg-emerald-600 hover:bg-emerald-700">
+                  <Button
+                    className="w-full gap-2 bg-sky-600 hover:bg-sky-700 text-white"
+                    disabled={isSubmitting}
+                    onClick={handleCheckInReservation}
+                  >
                     <QrCode className="w-4 h-4" />
-                    来店処理＆注文用QRコードを発行
+                    {isSubmitting ? '発行中...' : '来店処理＆注文用QRコードを発行'}
                   </Button>
                 )}
                 {selectedRes.status === 'seated' && (
@@ -1207,8 +1421,8 @@ export default function ReservationsPage() {
       </Sheet>
 
       {/* 4. 新規予約登録用 Sheet */}
-      <Sheet open={isNewOpen} onOpenChange={setIsNewOpen}>
-        <SheetContent className="sm:max-w-md flex flex-col justify-between overflow-y-auto">
+      <Sheet modal={false} open={isNewOpen} onOpenChange={setIsNewOpen}>
+        <SheetContent hideOverlay className="sm:max-w-md flex flex-col justify-between overflow-y-auto shadow-2xl border-l-2 border-border">
           <form onSubmit={handleCreateReservation} className="flex flex-col justify-between h-full">
             <div className="space-y-5">
               <SheetHeader>
@@ -1360,7 +1574,10 @@ export default function ReservationsPage() {
             </div>
 
             <SheetFooter className="border-t border-border pt-4 mt-6">
-              <Button type="submit" className="w-full" disabled={isSubmitting}>
+              <Button
+                type="submit"
+                disabled={isSubmitting}
+                className={`w-full text-white ${newForm.tableId === 'unassigned' ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700'}`}>
                 {isSubmitting
                   ? '登録中...'
                   : newForm.tableId === 'unassigned'

@@ -17,11 +17,13 @@ import { formatHourLabel } from '@/utils/timeHelper';
 function DraggableReservationBar({
   reservation,
   tableCapacity, // ← ① 引数に追加
+  nowMinutes,
   onSelect,
   onResize,
 }: {
   reservation: Reservation;
   tableCapacity: number; // ← ① 型に追加
+  nowMinutes: number | null;
   onSelect: (res: Reservation) => void;
   onResize: (id: string, newDurationMinutes: number) => void;
 }) {
@@ -40,12 +42,26 @@ function DraggableReservationBar({
   // リサイズ中ならプレビュー幅、通常時は確定幅を使用
   const currentWidthPx = resizingWidth !== null ? resizingWidth : baseWidthPx;
 
-  const statusStyles = {
-    confirmed: 'bg-blue-500/15 border-blue-500 text-blue-900',
-    seated: 'bg-emerald-500/20 border-emerald-600 text-emerald-950',
-    paid: 'bg-slate-200/80 border-slate-400 text-slate-600',
-    canceled: 'hidden',
-  };
+  const endMinutes = reservation.startMinutes + reservation.durationMinutes;
+  const remainingMinutes = nowMinutes !== null ? endMinutes - nowMinutes : null;
+  const isSeated = reservation.status === 'seated';
+  const isOvertime = isSeated && remainingMinutes !== null && remainingMinutes <= 0;
+  const isWarning = isSeated && remainingMinutes !== null && remainingMinutes > 0 && remainingMinutes <= 15;
+
+  let barStyle = 'bg-emerald-50/90 border-emerald-200 border-l-emerald-500 text-emerald-950';
+  if (reservation.status === 'canceled') {
+    barStyle = 'hidden';
+  } else if (reservation.status === 'paid') {
+    barStyle = 'bg-slate-100/90 border-slate-300 border-l-slate-400 text-slate-600';
+  } else if (isSeated) {
+    if (isOvertime) {
+      barStyle = 'bg-red-50 border-red-400 border-l-red-600 text-red-950 animate-pulse';
+    } else if (isWarning) {
+      barStyle = 'bg-orange-50 border-orange-300 border-l-orange-500 text-orange-950';
+    } else {
+      barStyle = 'bg-sky-50/90 border-sky-200 border-l-sky-600 text-sky-950';
+    }
+  }
 
   // 右端リサイズハンドルのドラッグ開始処理
   const handleResizePointerDown = (e: React.PointerEvent) => {
@@ -104,8 +120,8 @@ function DraggableReservationBar({
         if (resizingWidth !== null) return;
         onSelect(reservation);
       }}
-      className={`group absolute top-1.5 bottom-1.5 rounded-md border-l-4 pl-2 pr-3 py-1 text-xs shadow-sm transition-shadow cursor-grab active:cursor-grabbing flex items-center justify-between overflow-hidden select-none touch-none ${statusStyles[reservation.status]
-        } ${resizingWidth !== null ? 'ring-2 ring-primary shadow-md' : 'hover:brightness-95'}`}
+      className={`group absolute top-1.5 bottom-1.5 rounded-md border border-l-4 pl-2 pr-3 py-1 text-xs shadow-xs transition-all cursor-grab active:cursor-grabbing flex items-center justify-between overflow-hidden select-none touch-none ${barStyle
+        } ${resizingWidth !== null ? 'ring-2 ring-primary shadow-md' : 'hover:shadow-sm'}`}
     >
       <div className="flex items-center gap-1.5 truncate">
         <GripVertical className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
@@ -114,8 +130,8 @@ function DraggableReservationBar({
         {/* ② 既存の <span className="flex items-center text-[11px] opacity-80 shrink-0"> の部分を以下に置き換え */}
         <span
           className={`flex items-center text-[11px] shrink-0 ${reservation.partySize > tableCapacity
-              ? 'text-red-600 font-bold bg-red-500/15 px-1 rounded'
-              : 'opacity-80'
+            ? 'text-red-600 font-bold bg-red-500/15 px-1 rounded'
+            : 'opacity-80'
             }`}
         >
           <Users className="w-3 h-3 mr-0.5" />
@@ -154,12 +170,14 @@ function DraggableReservationBar({
 function DroppableTableRow({
   table,
   reservations,
+  nowMinutes,
   onSelectReservation,
   onClickEmptySlot,
   onResizeReservation,
 }: {
   table: Table;
   reservations: Reservation[];
+  nowMinutes: number | null;
   onSelectReservation: (res: Reservation) => void;
   onClickEmptySlot: (tableId: string, startMinutes: number) => void;
   onResizeReservation: (id: string, newDurationMinutes: number) => void;
@@ -205,6 +223,7 @@ function DroppableTableRow({
           <DraggableReservationBar
             key={res.id}
             reservation={res}
+            nowMinutes={nowMinutes}
             tableCapacity={table.capacity} // ← ③ この1行を追加
             onSelect={onSelectReservation}
             onResize={onResizeReservation}
@@ -311,9 +330,8 @@ export function ReservationTimeline({
                 return (
                   <div
                     key={idx}
-                    className={`h-8 flex items-center text-xs text-muted-foreground border-r whitespace-nowrap ${
-                      isHour ? 'border-border font-semibold text-foreground pl-1' : 'border-transparent'
-                    }`}
+                    className={`h-8 flex items-center text-xs text-muted-foreground border-r whitespace-nowrap ${isHour ? 'border-border font-semibold text-foreground pl-1' : 'border-transparent'
+                      }`}
                   >
                     {isHour ? formatHourLabel(hour) : ''}
                   </div>
@@ -329,6 +347,7 @@ export function ReservationTimeline({
                 key={table.id}
                 table={table}
                 reservations={reservations.filter((r) => r.tableId === table.id)}
+                nowMinutes={nowMinutes}
                 onSelectReservation={onSelectReservation}
                 onClickEmptySlot={onClickEmptySlot}
                 onResizeReservation={onResizeReservation}
