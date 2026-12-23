@@ -80,9 +80,8 @@ function DroppableCell({ id, children }: { id: string; children: React.ReactNode
   return (
     <td
       ref={setNodeRef}
-      className={`border-r p-1.5 align-top min-w-[105px] h-24 transition-colors ${
-        isOver ? 'bg-primary/10 ring-1 ring-inset ring-primary/30' : 'bg-card'
-      }`}
+      className={`border-r p-1.5 align-top min-w-[105px] h-24 transition-colors ${isOver ? 'bg-primary/10 ring-1 ring-inset ring-primary/30' : 'bg-card'
+        }`}
     >
       {children}
     </td>
@@ -162,7 +161,7 @@ export function ShiftBoard({
     setRequests(initialRequests)
   }, [initialRequests])
 
-    // サーバーから新しい週のデータが渡されたら state を同期
+  // サーバーから新しい週のデータが渡されたら state を同期
   useEffect(() => {
     setShifts(initialShifts)
   }, [initialShifts])
@@ -273,7 +272,7 @@ export function ShiftBoard({
     setShifts((prev) => prev.map((s) => (s.id === editingShift.id ? editingShift : s)))
     setEditingShift(null)
     setLoading(false)
-}
+  }
 
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event
@@ -497,25 +496,23 @@ export function ShiftBoard({
                                 data={{ type: 'shift', shiftId: shift.id }}
                               >
                                 <div
-                                  className={`px-2 py-1.5 rounded-md text-xs border flex items-center justify-between gap-1 transition-colors ${
-                                    shift.is_published
+                                  className={`px-2 py-1.5 rounded-md text-xs border flex items-center justify-between gap-1 transition-colors ${shift.is_published
                                       ? 'bg-blue-50/80 border-blue-200 text-blue-950'
                                       : 'bg-amber-50/80 border-dashed border-amber-400 text-amber-950'
-                                  } ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                                    } ${isAdmin ? 'cursor-grab active:cursor-grabbing' : ''}`}
                                 >
-<span
-  onClick={() => isAdmin && setEditingShift(shift)}
-  className={`whitespace-nowrap ${
-    isAdmin
-      ? 'cursor-pointer hover:underline decoration-dotted font-medium'
-      : 'font-medium'
-  }`}
->
-  {info.label}{' '}
-  <span className="text-[10px] font-normal opacity-75">
-    ({info.hours}h)
-  </span>
-</span>
+                                  <span
+                                    onClick={() => isAdmin && setEditingShift(shift)}
+                                    className={`whitespace-nowrap ${isAdmin
+                                        ? 'cursor-pointer hover:underline decoration-dotted font-medium'
+                                        : 'font-medium'
+                                      }`}
+                                  >
+                                    {info.label}{' '}
+                                    <span className="text-[10px] font-normal opacity-75">
+                                      ({info.hours}h)
+                                    </span>
+                                  </span>
 
                                   {isAdmin && (
                                     <button
@@ -628,10 +625,10 @@ export function ShiftBoard({
                     終了時間
                     {editingShift.end_time.slice(0, 5) <=
                       editingShift.start_time.slice(0, 5) && (
-                      <span className="ml-1.5 text-[10px] text-primary font-semibold">
-                        ※翌日扱い
-                      </span>
-                    )}
+                        <span className="ml-1.5 text-[10px] text-primary font-semibold">
+                          ※翌日扱い
+                        </span>
+                      )}
                   </label>
                   <Input
                     type="time"
@@ -671,7 +668,7 @@ export function ShiftBoard({
           )}
         </DialogContent>
       </Dialog>
-            {/* 1. シフト削除の確認ダイアログ */}
+      {/* 1. シフト削除の確認ダイアログ */}
       <AlertDialog
         open={!!deleteTargetId}
         onOpenChange={(open) => !open && setDeleteTargetId(null)}

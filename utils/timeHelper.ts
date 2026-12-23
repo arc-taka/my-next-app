@@ -35,3 +35,16 @@ export function formatHourLabel(hour: number): string {
   }
   return `${String(hour).padStart(2, '0')}:00`;
 }
+
+// 営業日基準の「今日」を 'YYYY-MM-DD' で取得（日本時間固定・START_HOUR未満は前日営業扱い）
+export function getTodayBusinessDate(): string {
+  const shifted = new Date(Date.now() - START_HOUR * 60 * 60 * 1000);
+  return shifted
+    .toLocaleDateString('ja-JP', {
+      timeZone: 'Asia/Tokyo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    })
+    .replaceAll('/', '-');
+}
