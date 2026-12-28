@@ -193,10 +193,10 @@ function DroppableTableRow({
       className={`flex border-b border-border transition-colors ${isOver ? 'bg-primary/10' : 'bg-background'
         }`}
     >
-      {/* 左固定列：テーブル名と定員 */}
-      <div className="w-32 shrink-0 border-r border-border p-2.5 flex flex-col justify-center bg-muted/30 sticky left-0 z-20">
-        <span className="font-medium text-sm">{table.name}</span>
-        <span className="text-xs text-muted-foreground">定員 {table.capacity}名</span>
+      {/* 左固定列：スマホは w-20 (80px)、PCは w-32 (128px) */}
+      <div className="w-20 md:w-32 shrink-0 border-r border-border p-1.5 md:p-2.5 flex flex-col justify-center bg-muted/95 backdrop-blur-xs sticky left-0 z-20">
+        <span className="font-medium text-xs md:text-sm truncate">{table.name}</span>
+        <span className="text-[10px] md:text-xs text-muted-foreground">定員 {table.capacity}名</span>
       </div>
 
       {/* 右タイムライングリッドエリア */}
@@ -313,11 +313,15 @@ export function ReservationTimeline({
 
   return (
     <div className="border border-border rounded-lg overflow-hidden bg-background shadow-sm">
-      <div ref={scrollContainerRef} className="overflow-x-auto">
+      {/* スクロールコンテナに CSS変数で左列幅を定義（スマホ80px / PC128px） */}
+      <div
+        ref={scrollContainerRef}
+        className="overflow-x-auto [--col-w:80px] md:[--col-w:128px]"
+      >
         <div className="inline-block min-w-full relative">
           {/* 時間軸ヘッダー */}
           <div className="flex border-b border-border bg-muted/50 sticky top-0 z-30">
-            <div className="w-32 shrink-0 border-r border-border p-2 text-xs font-semibold text-muted-foreground sticky left-0 bg-muted/90 z-40">
+            <div className="w-20 md:w-32 shrink-0 border-r border-border p-1.5 md:p-2 text-[11px] md:text-xs font-semibold text-muted-foreground sticky left-0 bg-muted/95 z-40 truncate">
               テーブル / 時間
             </div>
             <div
@@ -354,10 +358,10 @@ export function ReservationTimeline({
               />
             ))}
 
-            {/* 現在時刻の赤い縦線（左固定列 w-32 = 128px 分をオフセット） */}
+            {/* 現在時刻の赤い縦線 */}
             {nowLineLeftPx !== null && (
               <div
-                style={{ left: `${128 + nowLineLeftPx}px` }}
+                style={{ left: `calc(var(--col-w) + ${nowLineLeftPx}px)` }}
                 className="absolute top-0 bottom-0 w-0.5 bg-red-500 z-25 pointer-events-none"
               >
                 <div className="w-2.5 h-2.5 rounded-full bg-red-500 -ml-[4px] -mt-1 shadow-sm" />

@@ -165,7 +165,8 @@ function UnassignedSidebar({
   return (
     <aside
       ref={setNodeRef}
-      className={`w-64 border-r border-border flex flex-col shrink-0 transition-colors ${isOver ? 'bg-amber-500/10' : 'bg-muted/30'
+      // ① スマホでは w-full と下線(border-b)、PC(md以上)では w-64 と右線(md:border-r) に切り替え
+      className={`w-full md:w-64 border-b md:border-b-0 md:border-r border-border flex flex-col shrink-0 transition-colors ${isOver ? 'bg-amber-500/10' : 'bg-muted/30'
         }`}
     >
       <div className="p-3 border-b border-border flex items-center justify-between">
@@ -173,20 +174,27 @@ function UnassignedSidebar({
           未配席の予約 ({reservations.length})
         </span>
       </div>
-      <div className="p-2.5 space-y-2 overflow-y-auto flex-1">
+
+      {/* ② スマホ時は縦に長くなりすぎないよう max-h-48 で制限（または横並びにする場合は flex-row overflow-x-auto） */}
+      <div className="p-2.5 flex flex-row md:flex-col gap-2 overflow-x-auto md:overflow-x-visible md:overflow-y-auto flex-1">
         {reservations.length === 0 ? (
-          <p className="text-xs text-muted-foreground text-center py-8">
+          // ③ 0件のときはスマホで場所を取りすぎないよう py-3 に短縮
+          <p className="w-full text-xs text-muted-foreground text-center py-3 md:py-8">
             未配席の予約はありません
-            <br />
-            <span className="text-[10px]">（ここにドロップで席を解除）</span>
+            <span className="hidden md:inline">
+              <br />
+              <span className="text-[10px]">（ここにドロップで席を解除）</span>
+            </span>
           </p>
         ) : (
           reservations.map((res) => (
-            <DraggableUnassignedCard
-              key={res.id}
-              reservation={res}
-              onSelect={onSelectReservation}
-            />
+            // ④ スマホで横並びになった際にカードが潰れないよう min-w-[200px] md:min-w-0 を付与
+            <div key={res.id} className="min-w-[200px] md:min-w-0 shrink-0">
+              <DraggableUnassignedCard
+                reservation={res}
+                onSelect={onSelectReservation}
+              />
+            </div>
           ))
         )}
       </div>
@@ -1294,15 +1302,17 @@ export function ReservationBoard({
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >
-        <div className="flex border rounded-lg overflow-hidden bg-card shadow-xs min-h-[600px]">
+        {/* ① flex-col md:flex-row に変更し、overflow-hidden は md 以上に限定 */}
+        <div className="flex flex-col md:flex-row border rounded-lg md:overflow-hidden bg-card shadow-xs min-h-[600px]">
           {/* 左サイドバー：未配席リスト */}
+          {/* ※スマホ時に横幅いっぱいになるよう、UnassignedSidebar側も w-full md:w-64 などの指定になっているか確認してください */}
           <UnassignedSidebar
             reservations={unassignedReservations}
             onSelectReservation={handleSelectReservation}
           />
 
-          {/* メインビュー表示領域 */}
-          <main className="flex-1 min-w-0 p-4 overflow-x-auto bg-background">
+          {/* ② メインビュー表示領域：w-full を追加して横幅を確保 */}
+          <main className="w-full flex-1 min-w-0 p-4 overflow-x-auto bg-background">
             {view === 'timeline' && (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -1330,14 +1340,17 @@ export function ReservationBoard({
                   </div>
                 </div>
 
-                <ReservationTimeline
-                  tables={tables}
-                  reservations={timelineReservations}
-                  currentDate={currentDate}
-                  onSelectReservation={handleSelectReservation}
-                  onClickEmptySlot={handleOpenNewWithSlot}
-                  onResizeReservation={handleResizeReservation}
-                />
+                {/* ③ タイムライン自体がスマホで潰れる場合は、ここもシフト表のように overflow-x-auto の枠で囲むとスムーズに横スクロールできます */}
+                <div>
+                  <ReservationTimeline
+                    tables={tables}
+                    reservations={timelineReservations}
+                    currentDate={currentDate}
+                    onSelectReservation={handleSelectReservation}
+                    onClickEmptySlot={handleOpenNewWithSlot}
+                    onResizeReservation={handleResizeReservation}
+                  />
+                </div>
               </div>
             )}
 
@@ -1460,7 +1473,7 @@ export function ReservationBoard({
       >
         <SheetContent
           hideOverlay
-          className="w-full sm:max-w-md p-6 flex flex-col justify-between overflow-y-auto shadow-2xl border-l-2 border-border"
+          className="!w-[92vw] sm:!max-w-sm p-4 sm:p-6 flex flex-col justify-between overflow-y-auto shadow-2xl border-l-2 border-border"
         >
           {selectedRes && !isEditing && (
             /* --- 閲覧モード --- */
@@ -1470,8 +1483,8 @@ export function ReservationBoard({
                   className={`rounded-lg border border-l-4 p-4 shadow-xs ${!selectedRes.tableId && selectedRes.status !== 'canceled' && selectedRes.status !== 'paid' ? 'bg-amber-50/80 border-amber-300 border-l-amber-500' : isSelectedOvertime ? 'bg-red-50/80 border-red-300 border-l-red-600' : isSelectedWarning ? 'bg-orange-50/80 border-orange-300 border-l-orange-500' : selectedRes.status === 'confirmed' ? 'bg-emerald-50/70 border-emerald-200 border-l-emerald-500' : selectedRes.status === 'seated' ? 'bg-sky-50/70 border-sky-200 border-l-sky-600' : selectedRes.status === 'paid' ? 'bg-slate-100/80 border-slate-300 border-l-slate-400' : 'bg-muted/30 border-border border-l-destructive'}`}
                 >
                   <SheetHeader className="p-0 space-y-2">
-                    <div className="flex items-center justify-between pr-6">
-                      <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+                      <div className="flex flex-wrap items-center gap-2">
                         {!selectedRes.tableId && selectedRes.status !== 'canceled' && selectedRes.status !== 'paid' ? (
                           <Badge variant="outline" className="text-[11px] font-semibold bg-amber-500/15 text-amber-800 border-amber-500/30">
                             未配席（来店前）
@@ -1905,7 +1918,7 @@ export function ReservationBoard({
       <Sheet modal={false} open={isNewOpen} onOpenChange={setIsNewOpen}>
         <SheetContent
           hideOverlay
-          className="w-full sm:max-w-md p-6 flex flex-col justify-between overflow-y-auto shadow-2xl border-l-2 border-border"
+          className="!w-[92vw] sm:!max-w-sm p-4 sm:p-6 flex flex-col justify-between overflow-y-auto shadow-2xl border-l-2 border-border"
         >
           <form onSubmit={handleCreateReservation} className="flex flex-col justify-between h-full">
             <div className="space-y-5">

@@ -79,7 +79,7 @@ export function OrderSessionPanel({ sessionId, sessionToken }: OrderSessionPanel
           <p className="text-[11px] text-muted-foreground leading-snug">
             スマホのカメラで読み取るとメニュー画面が開きます。
           </p>
-          <div className="flex items-center gap-1.5 pt-0.5">
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             <Button
               type="button"
               size="sm"
