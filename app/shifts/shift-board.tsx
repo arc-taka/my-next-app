@@ -606,21 +606,20 @@ export function ShiftBoard({
           </DialogHeader>
           {editingShift && (
             <form onSubmit={handleSaveEdit} className="space-y-4 pt-2">
-              {/* ① スマホ（sm未満）は縦1列、PC以上は2列にして重なりを防止 */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5 min-w-0">
+                <div className="space-y-1.5 min-w-0 max-w-full">
                   <label className="text-xs font-medium text-muted-foreground">開始時間</label>
-                  {/* ② iOS Safari の時間入力はみ出し防止のため min-w-0 w-full を指定 */}
+                  {/* block max-w-full appearance-none を追加して横幅を統一 */}
                   <Input
                     type="time"
                     value={editingShift.start_time.slice(0, 5)}
                     onChange={(e) =>
                       setEditingShift({ ...editingShift, start_time: e.target.value })
                     }
-                    className="min-w-0 w-full"
+                    className="block w-full max-w-full min-w-0 appearance-none"
                   />
                 </div>
-                <div className="space-y-1.5 min-w-0">
+                <div className="space-y-1.5 min-w-0 max-w-full">
                   <label className="text-xs font-medium text-muted-foreground">
                     終了時間
                     {editingShift.end_time.slice(0, 5) <=
@@ -630,13 +629,14 @@ export function ShiftBoard({
                         </span>
                       )}
                   </label>
+                  {/* こちらも同様に block max-w-full appearance-none を追加 */}
                   <Input
                     type="time"
                     value={editingShift.end_time.slice(0, 5)}
                     onChange={(e) =>
                       setEditingShift({ ...editingShift, end_time: e.target.value })
                     }
-                    className="min-w-0 w-full"
+                    className="block w-full max-w-full min-w-0 appearance-none"
                   />
                 </div>
               </div>

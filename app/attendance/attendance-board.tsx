@@ -425,7 +425,7 @@ export function AttendanceBoard({
                   </Select>
                 </div>
 
-                <div className="space-y-1.5 min-w-0">
+                <div className="space-y-1.5 min-w-0 max-w-full">
                   <label className="text-xs font-medium text-muted-foreground">
                     時刻
                     {timeHHMM && Number(timeHHMM.split(':')[0]) < 5 && (

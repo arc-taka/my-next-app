@@ -301,7 +301,8 @@ export function KioskBoard({ initialStaff, businessDate }: Props) {
         ))}
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+      {/* ① grid-cols-2 を grid-cols-1 に変更（スマホ1列 / タブレット2〜3列 / PC4列） */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
         {filteredStaff.map((staff) => {
           const config = STATUS_CONFIG[staff.status]
           return (
@@ -309,7 +310,8 @@ export function KioskBoard({ initialStaff, businessDate }: Props) {
               key={staff.id}
               type="button"
               onClick={() => handleSelectStaff(staff)}
-              className={`flex flex-col justify-between p-5 rounded-2xl border-2 text-left transition-all active:scale-95 min-h-[140px] ${config.cardStyle}`}
+              // ② スマホ1列時は高さを少しコンパクトに（min-h-[110px]）、sm以上は元の min-h-[140px]
+              className={`flex flex-col justify-between p-4 sm:p-5 rounded-2xl border-2 text-left transition-all active:scale-95 min-h-[110px] sm:min-h-[140px] ${config.cardStyle}`}
             >
               <div className="flex items-start justify-between gap-2 w-full">
                 <span className="text-xs font-medium px-2.5 py-1 rounded-md bg-background/80 border text-muted-foreground">
@@ -318,7 +320,7 @@ export function KioskBoard({ initialStaff, businessDate }: Props) {
                 <Badge variant={config.badgeVariant}>{config.label}</Badge>
               </div>
 
-              <div className="mt-4 flex items-center gap-2.5">
+              <div className="mt-3 sm:mt-4 flex items-center gap-2.5">
                 <div className="size-10 rounded-full bg-background border flex items-center justify-center shrink-0">
                   <User className="size-5 text-muted-foreground" />
                 </div>
