@@ -1483,58 +1483,64 @@ export function ReservationBoard({
                   className={`rounded-lg border border-l-4 p-4 shadow-xs ${!selectedRes.tableId && selectedRes.status !== 'canceled' && selectedRes.status !== 'paid' ? 'bg-amber-50/80 border-amber-300 border-l-amber-500' : isSelectedOvertime ? 'bg-red-50/80 border-red-300 border-l-red-600' : isSelectedWarning ? 'bg-orange-50/80 border-orange-300 border-l-orange-500' : selectedRes.status === 'confirmed' ? 'bg-emerald-50/70 border-emerald-200 border-l-emerald-500' : selectedRes.status === 'seated' ? 'bg-sky-50/70 border-sky-200 border-l-sky-600' : selectedRes.status === 'paid' ? 'bg-slate-100/80 border-slate-300 border-l-slate-400' : 'bg-muted/30 border-border border-l-destructive'}`}
                 >
                   <SheetHeader className="p-0 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center justify-between gap-1.5 pr-6">
+                      {/* 左側：バッジ ＋ 時間（min-w-0 と flex-wrap でボタンを押し出さないようにする） */}
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        {/* --- ステータスバッジ群（変更なし） --- */}
                         {!selectedRes.tableId && selectedRes.status !== 'canceled' && selectedRes.status !== 'paid' ? (
-                          <Badge variant="outline" className="text-[11px] font-semibold bg-amber-500/15 text-amber-800 border-amber-500/30">
+                          <Badge variant="outline" className="text-[11px] font-semibold bg-amber-500/15 text-amber-800 border-amber-500/30 shrink-0">
                             未配席（来店前）
                           </Badge>
                         ) : isSelectedOvertime ? (
-                          <Badge variant="outline" className="text-[11px] font-semibold bg-red-600 text-white border-red-600">
+                          <Badge variant="outline" className="text-[11px] font-semibold bg-red-600 text-white border-red-600 shrink-0">
                             時間超過
                           </Badge>
                         ) : isSelectedWarning ? (
-                          <Badge variant="outline" className="text-[11px] font-semibold bg-orange-500/15 text-orange-800 border-orange-500/30">
+                          <Badge variant="outline" className="text-[11px] font-semibold bg-orange-500/15 text-orange-800 border-orange-500/30 shrink-0">
                             まもなく終了
                           </Badge>
                         ) : (
                           <>
                             {selectedRes.status === 'confirmed' && (
-                              <Badge variant="outline" className="text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 border-emerald-500/20">
+                              <Badge variant="outline" className="text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 border-emerald-500/20 shrink-0">
                                 来店前
                               </Badge>
                             )}
                             {selectedRes.status === 'seated' && (
-                              <Badge variant="outline" className="text-[11px] font-semibold bg-sky-500/15 text-sky-800 border-sky-500/20">
+                              <Badge variant="outline" className="text-[11px] font-semibold bg-sky-500/15 text-sky-800 border-sky-500/20 shrink-0">
                                 着席・QR発行済
                               </Badge>
                             )}
                             {selectedRes.status === 'paid' && (
-                              <Badge variant="outline" className="text-[11px] font-semibold bg-slate-100 text-slate-600 border-slate-300">
+                              <Badge variant="outline" className="text-[11px] font-semibold bg-slate-100 text-slate-600 border-slate-300 shrink-0">
                                 会計済
                               </Badge>
                             )}
                             {selectedRes.status === 'canceled' && (
-                              <Badge variant="destructive" className="text-[11px] font-semibold">
+                              <Badge variant="destructive" className="text-[11px] font-semibold shrink-0">
                                 キャンセル済
                               </Badge>
                             )}
                           </>
                         )}
-                        <span className="text-xs font-mono font-semibold text-muted-foreground">
-                          {formatBusinessTime(selectedEffectiveStart)} 〜（{selectedRes.durationMinutes}分）
+
+                        {/* 時間表示：スペースを詰めて1行に収まりやすくする */}
+                        <span className="text-[11px] font-mono font-semibold text-muted-foreground whitespace-nowrap">
+                          {formatBusinessTime(selectedEffectiveStart)}〜({selectedRes.durationMinutes}分)
                           {selectedRes.actualStartMinutes !== undefined &&
                             selectedRes.actualStartMinutes !== selectedRes.startMinutes && (
                               <span className="ml-1 font-normal">
-                                [予約 {formatBusinessTime(selectedRes.startMinutes)}]
+                                [予{formatBusinessTime(selectedRes.startMinutes)}]
                               </span>
                             )}
                         </span>
                       </div>
+
+                      {/* 右側：編集ボタン（shrink-0 で絶対に潰れず・改行されない） */}
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="gap-1.5 h-7 px-2 text-xs hover:bg-background/80"
+                        className="gap-1 h-7 px-1.5 text-xs hover:bg-background/80 shrink-0"
                         onClick={() => {
                           const effectiveStart =
                             (selectedRes.status === 'seated' || selectedRes.status === 'paid') &&
@@ -1708,11 +1714,10 @@ export function ReservationBoard({
                       <Input
                         id="edit-time"
                         type="time"
-                        step={900}
                         required
                         value={editForm.time}
                         onChange={(e) => setEditForm({ ...editForm, time: e.target.value })}
-                        className="min-w-0 w-full"
+                        className="block w-full max-w-full min-w-0 appearance-none"
                       />
                     </div>
                     <div className="space-y-1.5 min-w-0">
@@ -1937,11 +1942,10 @@ export function ReservationBoard({
                     <Input
                       id="res-time"
                       type="time"
-                      step={900}
                       required
                       value={newForm.time}
                       onChange={(e) => setNewForm({ ...newForm, time: e.target.value })}
-                      className="min-w-0 w-full"
+                      className="block w-full max-w-full min-w-0 appearance-none"
                     />
                   </div>
                   <div className="space-y-1.5 min-w-0">
