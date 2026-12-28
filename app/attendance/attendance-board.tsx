@@ -403,9 +403,9 @@ export function AttendanceBoard({
                 対象スタッフ：<span className="font-semibold text-foreground">{targetStaff.name}</span>（営業日: {businessDate}）
               </div>
 
-              {/* ① スマホ（sm未満）は縦1列、PC以上は2列にして重なりを防止 */}
+              {/* スマホ（sm未満）は縦1列、PC以上は2列 */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5 min-w-0">
+                <div className="space-y-1.5 min-w-0 max-w-full">
                   <label className="text-xs font-medium text-muted-foreground">打刻種別</label>
                   <Select
                     value={eventType}
@@ -434,13 +434,13 @@ export function AttendanceBoard({
                       </span>
                     )}
                   </label>
-                  {/* ② iOS Safari の時間入力はみ出し防止のため min-w-0 w-full を指定 */}
+                  {/* block max-w-full appearance-none を追加して上のセレクトボックスと横幅を統一 */}
                   <Input
                     type="time"
                     value={timeHHMM}
                     onChange={(e) => setTimeHHMM(e.target.value)}
                     required
-                    className="min-w-0 w-full"
+                    className="block w-full max-w-full min-w-0 appearance-none"
                   />
                 </div>
               </div>
