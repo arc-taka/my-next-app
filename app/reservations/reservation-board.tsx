@@ -557,6 +557,17 @@ export function ReservationBoard({
           );
           return;
         }
+
+        // ★ 追加：フロアマップ側のテーブル状態（片付け待ち等）もチェック
+        const targetFloorTable = floorTables.find((t) => t.id === newTableId);
+        if (targetFloorTable && targetFloorTable.status !== 'available') {
+          const statusLabel =
+            targetFloorTable.status === 'cleaning' ? '片付け待ち' : '食事中';
+          toast.error(
+            `${targetFloorTable.name} は現在「${statusLabel}」のため席移動できません`
+          );
+          return;
+        }
       }
       // ▲▲▲ ここまで ▲▲▲
       let nextStart = draggedRes.startMinutes;
@@ -617,26 +628,34 @@ export function ReservationBoard({
         toast.error('配置の保存に失敗しました');
         setReservations(prevReservations); // 失敗時は元の位置に戻す
       }
-      // ★ 着席中の席移動だった場合は、テーブル状態とセッションも同期
+
+      // ▼▼▼ ここから追加：着席中の席移動だった場合、セッションと両テーブルの状態を移し替える ▼▼▼
       if (draggedRes.status === 'seated' && draggedRes.tableId !== newTableId) {
         await Promise.all([
+          // 1. アクティブな注文セッションの table_id を新テーブルへ変更
           supabase
             .from('table_sessions')
             .update({ table_id: newTableId })
             .eq('reservation_id', draggedRes.id)
             .eq('status', 'active'),
+          // 2. 元のテーブルを「空席(available)」に戻す
           draggedRes.tableId
             ? supabase
               .from('restaurant_tables')
               .update({ status: 'available' })
               .eq('id', draggedRes.tableId)
             : Promise.resolve(),
+          // 3. 新しいテーブルを「食事中(occupied)」にする
           supabase
             .from('restaurant_tables')
             .update({ status: 'occupied' })
             .eq('id', newTableId),
         ]);
+
+        const destTableName = tables.find((t) => t.id === newTableId)?.name ?? '';
+        toast.success(`${draggedRes.customerName} 様を ${destTableName} へ席移動しました`);
       }
+      // ▲▲▲ ここまで追加 ▲▲▲
     }
   };
 
@@ -890,6 +909,17 @@ export function ReservationBoard({
           );
           return;
         }
+
+        // ★ 追加：片付け待ち等のチェック
+        const targetFloorTable = floorTables.find((t) => t.id === targetTableId);
+        if (targetFloorTable && targetFloorTable.status !== 'available') {
+          const statusLabel =
+            targetFloorTable.status === 'cleaning' ? '片付け待ち' : '食事中';
+          toast.error(
+            `${targetFloorTable.name} は現在「${statusLabel}」のため席移動できません`
+          );
+          return;
+        }
       }
       // ▲▲▲ ここまで ▲▲▲
       const check = validateReservationPlacement({
@@ -983,6 +1013,26 @@ export function ReservationBoard({
           prev.map((r) => (r.id === withActual.id ? withActual : r))
         );
         setSelectedRes(withActual);
+
+        // ★ 追加：着席中で、かつテーブルが別の席に変更された場合は両テーブルの status も更新
+        if (
+          updated.status === 'seated' &&
+          selectedRes.tableId !== updated.tableId &&
+          updated.tableId
+        ) {
+          await Promise.all([
+            selectedRes.tableId
+              ? supabase
+                .from('restaurant_tables')
+                .update({ status: 'available' })
+                .eq('id', selectedRes.tableId)
+              : Promise.resolve(),
+            supabase
+              .from('restaurant_tables')
+              .update({ status: 'occupied' })
+              .eq('id', updated.tableId),
+          ]);
+        }
       }
       // ▲▲▲ ここまで置き換え ▲▲▲
     }
@@ -1694,16 +1744,31 @@ export function ReservationBoard({
                       <Label htmlFor="edit-table" className="text-xs font-medium text-muted-foreground">テーブル</Label>
                       <Select
                         value={editForm.tableId}
-                        onValueChange={(v) =>
-                          setEditForm({ ...editForm, tableId: v ?? 'unassigned' })
-                        }
+                        onValueChange={(v) => {
+                          const nextVal = v ?? 'unassigned';
+                          // 着席中・会計済のときは未定への変更をブロック
+                          if (
+                            (selectedRes.status === 'seated' || selectedRes.status === 'paid') &&
+                            nextVal === 'unassigned'
+                          ) {
+                            return;
+                          }
+                          setEditForm({ ...editForm, tableId: nextVal });
+                        }}
                       >
                         <SelectTrigger id="edit-table" className="min-w-0 w-full">
-                          {/* ★ ここに変換後のラベルを渡すことで、IDではなく「未定」「T-1」が表示される */}
                           <SelectValue>{selectedEditTableLabel}</SelectValue>
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="unassigned">未定（未配席リストへ）</SelectItem>
+                          <SelectItem
+                            value="unassigned"
+                            disabled={
+                              selectedRes.status === 'seated' ||
+                              selectedRes.status === 'paid'
+                            }
+                          >
+                            未定（未配席リストへ）
+                          </SelectItem>
                           {tables.map((t) => (
                             <SelectItem key={t.id} value={t.id}>
                               {t.name}（定員{t.capacity}名）
