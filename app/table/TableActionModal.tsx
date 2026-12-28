@@ -31,9 +31,17 @@ import {
   Receipt,
 } from 'lucide-react'
 
+export type HallStaff = {
+  id: string
+  name: string
+  role: string
+}
+
 type Props = {
   table: TableItem
   activeSession?: { id: string; session_token: string } | null
+  hallStaffList: HallStaff[]
+  currentUserName: string // ← 追加
   onClose: () => void
   onSeat: (guests: number, limit: number, staff: string, memo: string) => void
   onCheckout: () => void
@@ -44,6 +52,8 @@ type Props = {
 export function TableActionModal({
   table,
   activeSession,
+  hallStaffList,
+  currentUserName, // ← 追加
   onClose,
   onSeat,
   onCheckout,
@@ -52,7 +62,12 @@ export function TableActionModal({
 }: Props) {
   const [guests, setGuests] = useState(table.capacity)
   const [limit, setLimit] = useState(table.limitMinutes)
-  const [staff, setStaff] = useState('佐藤')
+  // ★ ログイン中の本人がホール担当ならその人、いなければ先頭の人を初期値にする
+  const defaultStaff =
+    hallStaffList.find((m) => m.name === currentUserName)?.name ??
+    hallStaffList[0]?.name ??
+    ''
+  const [staff, setStaff] = useState(defaultStaff)
   const [memo, setMemo] = useState('')
 
   return (
@@ -69,16 +84,16 @@ export function TableActionModal({
                 table.status === 'available'
                   ? 'secondary'
                   : table.status === 'occupied'
-                  ? 'default'
-                  : 'outline'
+                    ? 'default'
+                    : 'outline'
               }
               className="ml-auto mr-6 text-[11px]"
             >
               {table.status === 'available'
                 ? '空席'
                 : table.status === 'occupied'
-                ? '食事中'
-                : '片付け待ち'}
+                  ? '食事中'
+                  : '片付け待ち'}
             </Badge>
           </DialogTitle>
         </DialogHeader>
@@ -139,13 +154,14 @@ export function TableActionModal({
                   onValueChange={(val) => val && setStaff(val)}
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue />
+                    <SelectValue placeholder="担当者を選択" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="佐藤">佐藤</SelectItem>
-                    <SelectItem value="鈴木">鈴木</SelectItem>
-                    <SelectItem value="高橋">高橋</SelectItem>
-                    <SelectItem value="田中">田中</SelectItem>
+                    {hallStaffList.map((member) => (
+                      <SelectItem key={member.id} value={member.name}>
+                        {member.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -165,6 +181,7 @@ export function TableActionModal({
 
               <Button
                 onClick={() => onSeat(guests, limit, staff, memo)}
+                disabled={!staff}
                 className="w-full"
               >
                 <CheckCircle2 className="size-4 mr-1.5" />
@@ -219,7 +236,6 @@ export function TableActionModal({
                     </div>
                   </div>
 
-                  {/* ★追加：QRコード＆現在の注文明細・合計金額パネル */}
                   {activeSession && (
                     <OrderSessionPanel
                       sessionId={activeSession.id}
@@ -227,7 +243,6 @@ export function TableActionModal({
                     />
                   )}
 
-                  {/* 滞在時間の調整・延長ボタン */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-medium text-muted-foreground">
                       滞在時間の調整・延長
@@ -297,4 +312,3 @@ export function TableActionModal({
     </Dialog>
   )
 }
-

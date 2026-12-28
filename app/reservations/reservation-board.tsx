@@ -4,7 +4,11 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation'; // ← ここに追加
 import { createClient } from '@/lib/supabase/client'
-import { mapRowToReservation, ReservationRow } from '@/utils/reservationMapper';
+import {
+  mapRowToReservation,
+  ReservationRow,
+  isoToBusinessMinutes, // ← 追加
+} from '@/utils/reservationMapper';
 import {
   DndContext,
   DragEndEvent,
@@ -34,6 +38,7 @@ import {
   GripVertical,
   Pencil,
   Trash2,
+  UserCheck,
 } from 'lucide-react';
 import {
   AlertDialog,
@@ -89,7 +94,7 @@ import {
 import { ReservationListView } from '@/components/ReservationListView';
 import { OrderSessionPanel } from '@/app/table/OrderSessionPanel';
 import { DraggableTable, TableItem } from '@/app/table/DraggableTable';
-import { TableActionModal } from '@/app/table/TableActionModal';
+import { TableActionModal, HallStaff } from '@/app/table/TableActionModal';
 
 function formatTime(startMinutes: number) {
   return formatBusinessTime(startMinutes);
@@ -193,6 +198,8 @@ interface ReservationBoardProps {
   initialTables: Table[];
   initialReservations: Reservation[];
   initialDate: string;
+  hallStaffList: HallStaff[]; // ← 追加
+  currentUserName: string;   // ← 追加
   isAdmin: boolean;
 }
 
@@ -200,6 +207,8 @@ export function ReservationBoard({
   initialTables,
   initialReservations,
   initialDate,
+  hallStaffList,   // ← 追加
+  currentUserName, // ← 追加
   isAdmin,
 }: ReservationBoardProps) {
   const router = useRouter();
@@ -266,8 +275,16 @@ export function ReservationBoard({
     const timer = setInterval(updateNow, 60 * 1000);
     return () => clearInterval(timer);
   }, [currentDate]);
+  // 実効開始分数（seated / paid なら actualStartMinutes を優先）
+  const selectedEffectiveStart =
+    selectedRes &&
+      (selectedRes.status === 'seated' || selectedRes.status === 'paid') &&
+      selectedRes.actualStartMinutes !== undefined
+      ? selectedRes.actualStartMinutes
+      : selectedRes?.startMinutes ?? 0;
   // 選択中の予約（selectedRes）の時間超過・まもなく終了判定
-  const selectedEndMinutes = selectedRes ? selectedRes.startMinutes + selectedRes.durationMinutes : 0;
+  // 終了予定・残り時間も実来店時間ベースで計算
+  const selectedEndMinutes = selectedEffectiveStart + (selectedRes?.durationMinutes ?? 0);
   const selectedRemainingMinutes =
     selectedRes && nowMinutes !== null ? selectedEndMinutes - nowMinutes : null;
   const isSelectedSeated = selectedRes?.status === 'seated';
@@ -289,7 +306,7 @@ export function ReservationBoard({
     const fetchReservations = async () => {
       const { data, error } = await supabase
         .from('reservations')
-        .select('*')
+        .select('*, table_sessions(started_at, status)') // ← リレーション追加
         .eq('reservation_date', currentDate)
 
       if (error) {
@@ -324,8 +341,41 @@ export function ReservationBoard({
           } else if (payload.eventType === 'UPDATE') {
             const updated = mapRowToReservation(payload.new as ReservationRow)
             setReservations((prev) =>
-              prev.map((r) => (r.id === updated.id ? updated : r))
+              prev.map((r) => {
+                if (r.id !== updated.id) return r
+                // ★ 修正：payload.new には table_sessions が含まれないため、
+                // 既存の actualStartMinutes を保持して上書き消去を防ぐ
+                return {
+                  ...updated,
+                  actualStartMinutes:
+                    updated.status === 'seated' || updated.status === 'paid'
+                      ? (updated.actualStartMinutes ?? r.actualStartMinutes)
+                      : undefined,
+                }
+              })
             )
+            // 別画面（/table等）で着席された場合に備えて started_at を補完
+            if (updated.status === 'seated' || updated.status === 'paid') {
+              supabase
+                .from('table_sessions')
+                .select('started_at')
+                .eq('reservation_id', updated.id)
+                .order('started_at', { ascending: false })
+                .limit(1)
+                .maybeSingle()
+                .then(({ data: session }) => {
+                  if (session?.started_at) {
+                    const actualStart = isoToBusinessMinutes(session.started_at)
+                    setReservations((prev) =>
+                      prev.map((r) =>
+                        r.id === updated.id
+                          ? { ...r, actualStartMinutes: actualStart }
+                          : r
+                      )
+                    )
+                  }
+                })
+            }
           } else if (payload.eventType === 'DELETE') {
             setReservations((prev) => prev.filter((r) => r.id !== payload.old.id))
           }
@@ -459,6 +509,16 @@ export function ReservationBoard({
 
     // パターンA：未配席エリアへ戻された場合
     if (targetType === 'unassigned-zone') {
+      // ▼▼▼ ここに挿入 ▼▼▼
+      if (draggedRes.status === 'seated') {
+        toast.error('着席中の予約は未配席に戻せません');
+        return;
+      }
+      if (draggedRes.status === 'paid') {
+        toast.error('会計済の予約は未配席に戻せません');
+        return;
+      }
+      // ▲▲▲ ここまで ▲▲▲
       const prevReservations = [...reservations];
       // 先に画面を更新（楽観的UI更新）
       setReservations((prev) =>
@@ -483,6 +543,22 @@ export function ReservationBoard({
     // パターンB：タイムラインのテーブル行へドロップされた場合
     if (targetType === 'table-row') {
       const newTableId = over.data.current?.tableId as string;
+      // ▼▼▼ ここに挿入 ▼▼▼
+      if (draggedRes.status === 'seated') {
+        const alreadySeated = occupiableReservations.find(
+          (r) =>
+            r.id !== draggedRes.id &&
+            r.tableId === newTableId &&
+            r.status === 'seated'
+        );
+        if (alreadySeated) {
+          toast.error(
+            `移動先のテーブルにはすでに「${alreadySeated.customerName}」様が着席中のため移動できません`
+          );
+          return;
+        }
+      }
+      // ▲▲▲ ここまで ▲▲▲
       let nextStart = draggedRes.startMinutes;
 
       if (sourceType === 'timeline-bar') {
@@ -506,7 +582,7 @@ export function ReservationBoard({
         newStartMinutes: nextStart,
         newDurationMinutes: draggedRes.durationMinutes,
         partySize: draggedRes.partySize,
-        allReservations: activeReservations, // ← キャンセル済の席と重複エラーにならないよう変更
+        allReservations: occupiableReservations, // ← activeReservations から変更
         tables: tables,
         maxMinutes: maxTimelineMinutes,
       });
@@ -541,6 +617,26 @@ export function ReservationBoard({
         toast.error('配置の保存に失敗しました');
         setReservations(prevReservations); // 失敗時は元の位置に戻す
       }
+      // ★ 着席中の席移動だった場合は、テーブル状態とセッションも同期
+      if (draggedRes.status === 'seated' && draggedRes.tableId !== newTableId) {
+        await Promise.all([
+          supabase
+            .from('table_sessions')
+            .update({ table_id: newTableId })
+            .eq('reservation_id', draggedRes.id)
+            .eq('status', 'active'),
+          draggedRes.tableId
+            ? supabase
+              .from('restaurant_tables')
+              .update({ status: 'available' })
+              .eq('id', draggedRes.tableId)
+            : Promise.resolve(),
+          supabase
+            .from('restaurant_tables')
+            .update({ status: 'occupied' })
+            .eq('id', newTableId),
+        ]);
+      }
     }
   };
 
@@ -555,7 +651,7 @@ export function ReservationBoard({
       newStartMinutes: targetRes.startMinutes,
       newDurationMinutes,
       partySize: targetRes.partySize,
-      allReservations: activeReservations, // ← キャンセル済の席と重複エラーにならないよう変更
+      allReservations: occupiableReservations, // ← activeReservations から変更
       tables: tables,
       maxMinutes: maxTimelineMinutes,
     });
@@ -582,6 +678,16 @@ export function ReservationBoard({
     if (error) {
       toast.error('滞在時間の保存に失敗しました');
       setReservations(prevReservations);
+      return;
+    }
+
+    // ★ 追加：着席中（activeなセッションがある）場合は table_sessions 側も同期
+    if (targetRes.status === 'seated') {
+      await supabase
+        .from('table_sessions')
+        .update({ limit_minutes: newDurationMinutes })
+        .eq('reservation_id', id)
+        .eq('status', 'active');
     }
   };
 
@@ -596,12 +702,19 @@ export function ReservationBoard({
   // --- ReservationsPage コンポーネント内 ---
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // ログイン中のスタッフ名からデフォルト担当者を決定
+  const defaultStaff =
+    hallStaffList.find((m) => m.name === currentUserName)?.name ??
+    hallStaffList[0]?.name ??
+    'unassigned';
+
   // 新規予約フォームの入力 state
   const [newForm, setNewForm] = useState({
     time: '19:00',
     durationMinutes: 90, // 既存 restaurant_tables.limit_minutes に合わせたデフォルト90分
     partySize: 2,
     tableId: 'unassigned', // 'unassigned' の場合は null（未配席）として保存
+    staff: defaultStaff, // ← 追加
     customerName: '',
     customerPhone: '',
     hasBirthday: false,
@@ -616,6 +729,7 @@ export function ReservationBoard({
       durationMinutes: 90,
       partySize: 2,
       tableId: tableId ?? 'unassigned',
+      staff: defaultStaff, // ← 追加
       customerName: '',
       customerPhone: '',
       hasBirthday: false,
@@ -645,7 +759,7 @@ export function ReservationBoard({
         newStartMinutes: startMinutes,
         newDurationMinutes: newForm.durationMinutes,
         partySize: newForm.partySize,
-        allReservations: activeReservations, // ← キャンセル済の席と重複エラーにならないよう変更
+        allReservations: occupiableReservations, // ← activeReservations から変更
         tables: tables, // DBから取得した restaurant_tables 一覧
         maxMinutes: maxTimelineMinutes,
       });
@@ -661,6 +775,8 @@ export function ReservationBoard({
 
     setIsSubmitting(true);
 
+    const targetStaff = newForm.staff === 'unassigned' ? null : newForm.staff;
+
     // Supabase に insert
     const { data, error } = await supabase
       .from('reservations')
@@ -673,6 +789,7 @@ export function ReservationBoard({
         start_minutes: startMinutes,
         duration_minutes: newForm.durationMinutes,
         status: 'confirmed',
+        staff: targetStaff, // ← 追加
         has_birthday: newForm.hasBirthday,
         has_allergy: newForm.hasAllergy,
         note: newForm.note.trim() || null,
@@ -707,6 +824,7 @@ export function ReservationBoard({
     durationMinutes: 90,
     partySize: 2,
     tableId: 'unassigned',
+    staff: 'unassigned', // ← 追加
     customerName: '',
     customerPhone: '',
     hasBirthday: false,
@@ -716,13 +834,20 @@ export function ReservationBoard({
 
   // 詳細Sheetを開くときに編集モードをリセットし、編集フォームに初期値を詰めるヘルパー
   const handleSelectReservation = (res: Reservation) => {
+    const effectiveStart =
+      (res.status === 'seated' || res.status === 'paid') &&
+        res.actualStartMinutes !== undefined
+        ? res.actualStartMinutes
+        : res.startMinutes;
+
     setSelectedRes(res);
     setIsEditing(false);
     setEditForm({
-      time: minutesToTimeString(res.startMinutes),
+      time: minutesToTimeString(effectiveStart), // ← 実来店時間を初期値にセット
       durationMinutes: res.durationMinutes,
       partySize: res.partySize,
       tableId: res.tableId ?? 'unassigned',
+      staff: res.staff ?? 'unassigned',
       customerName: res.customerName,
       customerPhone: res.customerPhone ?? '',
       hasBirthday: res.hasBirthday ?? false,
@@ -744,15 +869,36 @@ export function ReservationBoard({
     const startMinutes = timeStringToMinutes(editForm.time);
     const targetTableId = editForm.tableId === 'unassigned' ? null : editForm.tableId;
 
+    if (selectedRes.status === 'seated' && !targetTableId) {
+      toast.error('着席中の予約は未配席に変更できません');
+      return;
+    }
+
     // テーブル指定ありの場合は重複・営業時間チェック
     if (targetTableId) {
+      // ▼▼▼ ここに挿入 ▼▼▼
+      if (selectedRes.status === 'seated') {
+        const alreadySeated = occupiableReservations.find(
+          (r) =>
+            r.id !== selectedRes.id &&
+            r.tableId === targetTableId &&
+            r.status === 'seated'
+        );
+        if (alreadySeated) {
+          toast.error(
+            `選択したテーブルにはすでに「${alreadySeated.customerName}」様が着席中のため変更できません`
+          );
+          return;
+        }
+      }
+      // ▲▲▲ ここまで ▲▲▲
       const check = validateReservationPlacement({
         targetReservationId: selectedRes.id,
         targetTableId,
         newStartMinutes: startMinutes,
         newDurationMinutes: editForm.durationMinutes,
         partySize: editForm.partySize,
-        allReservations: activeReservations, // ← キャンセル済の席と重複エラーにならないよう変更
+        allReservations: occupiableReservations, // ← activeReservations から変更
         tables: tables,
         maxMinutes: maxTimelineMinutes,
       });
@@ -768,6 +914,8 @@ export function ReservationBoard({
 
     setIsSubmitting(true);
 
+    const targetStaff = editForm.staff === 'unassigned' ? null : editForm.staff;
+
     const { data, error } = await supabase
       .from('reservations')
       .update({
@@ -775,8 +923,13 @@ export function ReservationBoard({
         customer_name: editForm.customerName.trim(),
         customer_phone: editForm.customerPhone.trim() || null,
         party_size: editForm.partySize,
-        start_minutes: startMinutes,
+        // seated / paid のときは元の予約時間を維持し、来店前(confirmed)のときだけ予約時間を更新
+        start_minutes:
+          selectedRes.status === 'seated' || selectedRes.status === 'paid'
+            ? selectedRes.startMinutes
+            : startMinutes,
         duration_minutes: editForm.durationMinutes,
+        staff: targetStaff,
         has_birthday: editForm.hasBirthday,
         has_allergy: editForm.hasAllergy,
         note: editForm.note.trim() || null,
@@ -798,6 +951,40 @@ export function ReservationBoard({
         prev.map((r) => (r.id === updated.id ? updated : r))
       );
       setSelectedRes(updated);
+
+      // ★ 紐づく table_sessions（未終了セッション）が存在すれば staff も含めて同時更新
+      // ▼▼▼ ここから置き換え ▼▼▼
+      if (updated.status === 'seated' || updated.status === 'paid') {
+        // 編集した来店時間(startMinutes)と営業日(currentDate)から JST の ISO 文字列を生成
+        const [y, m, d] = currentDate.split('-').map(Number);
+        const totalHours = START_HOUR + Math.floor(startMinutes / 60);
+        const mins = startMinutes % 60;
+        const dayOffset = Math.floor(totalHours / 24);
+        const hour24 = totalHours % 24;
+        const jstDate = new Date(Date.UTC(y, m - 1, d + dayOffset, hour24 - 9, mins));
+        const updatedStartedAt = jstDate.toISOString();
+
+        // table_sessions の時間・人数・席・担当者・メモを同時更新
+        await supabase
+          .from('table_sessions')
+          .update({
+            table_id: updated.tableId,
+            guest_count: updated.partySize,
+            limit_minutes: updated.durationMinutes,
+            staff: updated.staff ?? null,
+            memo: updated.note ?? null,
+            started_at: updatedStartedAt,
+          })
+          .eq('reservation_id', updated.id);
+
+        // 画面の state（actualStartMinutes）にも即座に反映
+        const withActual = { ...updated, actualStartMinutes: startMinutes };
+        setReservations((prev) =>
+          prev.map((r) => (r.id === withActual.id ? withActual : r))
+        );
+        setSelectedRes(withActual);
+      }
+      // ▲▲▲ ここまで置き換え ▲▲▲
     }
 
     setIsEditing(false);
@@ -859,6 +1046,22 @@ export function ReservationBoard({
       return;
     }
 
+    // ▼▼▼ ここに挿入 ▼▼▼
+    const alreadySeated = occupiableReservations.find(
+      (r) =>
+        r.id !== selectedRes.id &&
+        r.tableId === selectedRes.tableId &&
+        r.status === 'seated'
+    );
+    if (alreadySeated) {
+      setIsSubmitting(false);
+      toast.error(
+        `このテーブルにはすでに「${alreadySeated.customerName}」様が着席中のため案内できません`
+      );
+      return;
+    }
+    // ▲▲▲ ここまで ▲▲▲
+
     const nowIso = new Date().toISOString();
 
     // 1. 該当テーブルに万が一古い未終了セッションが残っていれば閉じる
@@ -868,7 +1071,7 @@ export function ReservationBoard({
       .eq('table_id', selectedRes.tableId)
       .neq('status', 'closed');
 
-    // 2. 新しい注文用セッションを作成（reservation_id と滞在情報をセット）
+    // 2. 新しい注文用セッションを作成（reservation_id と滞在情報・担当者を引き継ぎ）
     const { data: newSession, error: sessionError } = await supabase
       .from('table_sessions')
       .insert({
@@ -876,6 +1079,7 @@ export function ReservationBoard({
         reservation_id: selectedRes.id,
         guest_count: selectedRes.partySize,
         limit_minutes: selectedRes.durationMinutes,
+        staff: selectedRes.staff || null, // ← 追加
         memo: selectedRes.note || null,
         status: 'active',
         started_at: nowIso,
@@ -908,13 +1112,29 @@ export function ReservationBoard({
       return;
     }
 
-    // 5. 画面の状態を更新（パネルを開いたまま QRコードを表示）
+    // ▼▼▼ ここから置き換え（5. 画面の状態を更新） ▼▼▼
+    const actualStart = isoToBusinessMinutes(nowIso);
+
     setReservations((prev) =>
-      prev.map((r) => (r.id === selectedRes.id ? { ...r, status: 'seated' } : r))
+      prev.map((r) =>
+        r.id === selectedRes.id
+          ? { ...r, status: 'seated', actualStartMinutes: actualStart }
+          : r
+      )
     );
-    setSelectedRes({ ...selectedRes, status: 'seated' });
+    setSelectedRes({
+      ...selectedRes,
+      status: 'seated',
+      actualStartMinutes: actualStart,
+    });
+    // ★ 追加：パネルを開いたまま編集ボタンを押した時に備えて editForm も更新
+    setEditForm((prev) => ({
+      ...prev,
+      time: minutesToTimeString(actualStart),
+    }));
     setActiveResSession(newSession);
     toast.success(`${selectedRes.customerName} 様を着席処理し、注文QRを発行しました`);
+    // ▲▲▲ ここまで置き換え ▲▲▲
   };
 
   // 新規予約フォームの選択テーブル名を取得
@@ -928,6 +1148,25 @@ export function ReservationBoard({
     editForm.tableId === 'unassigned'
       ? '未定（未配席）'
       : tables.find((t) => t.id === editForm.tableId)?.name ?? '未定（未配席）';
+
+  // return ( の直前に追加
+  const selectedNewStaffLabel =
+    newForm.staff === 'unassigned' ? '未指定' : newForm.staff;
+
+  const selectedEditStaffLabel =
+    editForm.staff === 'unassigned' ? '未指定' : editForm.staff;
+
+  // タイムライン表示用：着席済・会計済は実来店時刻（actualStartMinutes）の位置に配置
+  const timelineReservations = activeReservations.map((r) =>
+    (r.status === 'seated' || r.status === 'paid') && r.actualStartMinutes !== undefined
+      ? { ...r, startMinutes: r.actualStartMinutes }
+      : r
+  );
+
+  // ★ 重複チェック用はこれ1つだけ残す（confirmed と seated のみ）
+  const occupiableReservations = timelineReservations.filter(
+    (r) => r.status === 'confirmed' || r.status === 'seated'
+  );
 
   return (
     <div className="max-w-full mx-auto px-4 py-8 space-y-6">
@@ -1043,7 +1282,7 @@ export function ReservationBoard({
 
                 <ReservationTimeline
                   tables={tables}
-                  reservations={activeReservations}
+                  reservations={timelineReservations}
                   currentDate={currentDate}
                   onSelectReservation={handleSelectReservation}
                   onClickEmptySlot={handleOpenNewWithSlot}
@@ -1102,8 +1341,8 @@ export function ReservationBoard({
                           }
                           toast.info(`${table.name} は現在片付け待ちです`);
                         }}
-                        onRotate={() => {}}
-                        onDelete={() => {}}
+                        onRotate={() => { }}
+                        onDelete={() => { }}
                       />
                     ))}
                   </div>
@@ -1123,26 +1362,37 @@ export function ReservationBoard({
         </div>
 
         {/* ドラッグ中に浮遊するプレビューバー */}
+        {/* ドラッグ中に浮遊するプレビューバー（ステータスに応じた色で表示） */}
         <DragOverlay>
-          {activeDragRes ? (
-            <div
-              style={{
-                width: `${(activeDragRes.durationMinutes / SLOT_MINUTES) * SLOT_WIDTH_PX}px`,
-              }}
-              className="h-11 rounded-md border border-emerald-300 border-l-4 border-l-emerald-600 bg-emerald-50/95 text-emerald-950 px-2.5 py-1 text-xs shadow-xl flex items-center justify-between pointer-events-none"
-            >
-              <div className="flex items-center gap-1.5 truncate">
-                <span className="font-semibold truncate">{activeDragRes.customerName}</span>
-                <span className="flex items-center text-[11px] opacity-90 shrink-0">
-                  <Users className="w-3 h-3 mr-0.5" />
-                  {activeDragRes.partySize}
+          {activeDragRes ? (() => {
+            const dragColorClass = !activeDragRes.tableId
+              ? 'border-amber-300 border-l-amber-500 bg-amber-50/95 text-amber-950'
+              : activeDragRes.status === 'seated'
+                ? 'border-sky-200 border-l-sky-600 bg-sky-50/95 text-sky-950'
+                : activeDragRes.status === 'paid'
+                  ? 'border-slate-300 border-l-slate-400 bg-slate-100/95 text-slate-800'
+                  : 'border-emerald-300 border-l-emerald-600 bg-emerald-50/95 text-emerald-950';
+
+            return (
+              <div
+                style={{
+                  width: `${(activeDragRes.durationMinutes / SLOT_MINUTES) * SLOT_WIDTH_PX}px`,
+                }}
+                className={`h-11 rounded-md border border-l-4 px-2.5 py-1 text-xs shadow-xl flex items-center justify-between pointer-events-none ${dragColorClass}`}
+              >
+                <div className="flex items-center gap-1.5 truncate">
+                  <span className="font-semibold truncate">{activeDragRes.customerName}</span>
+                  <span className="flex items-center text-[11px] opacity-90 shrink-0">
+                    <Users className="w-3 h-3 mr-0.5" />
+                    {activeDragRes.partySize}
+                  </span>
+                </div>
+                <span className="text-[10px] opacity-90 shrink-0">
+                  {formatBusinessTime(activeDragRes.startMinutes)}〜
                 </span>
               </div>
-              <span className="text-[10px] opacity-90 shrink-0">
-                {formatBusinessTime(activeDragRes.startMinutes)}〜
-              </span>
-            </div>
-          ) : null}
+            );
+          })() : null}
         </DragOverlay>
       </DndContext>
 
@@ -1209,14 +1459,40 @@ export function ReservationBoard({
                           </>
                         )}
                         <span className="text-xs font-mono font-semibold text-muted-foreground">
-                          {formatBusinessTime(selectedRes.startMinutes)} 〜（{selectedRes.durationMinutes}分）
+                          {formatBusinessTime(selectedEffectiveStart)} 〜（{selectedRes.durationMinutes}分）
+                          {selectedRes.actualStartMinutes !== undefined &&
+                            selectedRes.actualStartMinutes !== selectedRes.startMinutes && (
+                              <span className="ml-1 font-normal">
+                                [予約 {formatBusinessTime(selectedRes.startMinutes)}]
+                              </span>
+                            )}
                         </span>
                       </div>
                       <Button
                         variant="ghost"
                         size="sm"
                         className="gap-1.5 h-7 px-2 text-xs hover:bg-background/80"
-                        onClick={() => setIsEditing(true)}
+                        onClick={() => {
+                          const effectiveStart =
+                            (selectedRes.status === 'seated' || selectedRes.status === 'paid') &&
+                              selectedRes.actualStartMinutes !== undefined
+                              ? selectedRes.actualStartMinutes
+                              : selectedRes.startMinutes;
+
+                          setEditForm({
+                            time: minutesToTimeString(effectiveStart),
+                            durationMinutes: selectedRes.durationMinutes,
+                            partySize: selectedRes.partySize,
+                            tableId: selectedRes.tableId ?? 'unassigned',
+                            staff: selectedRes.staff ?? 'unassigned',
+                            customerName: selectedRes.customerName,
+                            customerPhone: selectedRes.customerPhone ?? '',
+                            hasBirthday: selectedRes.hasBirthday ?? false,
+                            hasAllergy: selectedRes.hasAllergy ?? false,
+                            note: selectedRes.note ?? '',
+                          });
+                          setIsEditing(true);
+                        }}
                       >
                         <Pencil className="w-3.5 h-3.5" />
                         編集
@@ -1246,6 +1522,16 @@ export function ReservationBoard({
                         未配席
                       </Badge>
                     )}
+                  </div>
+                  {/* ★ 追加：担当者表示 */}
+                  <div className="flex items-center justify-between text-xs bg-muted/30 border border-border rounded-md px-3 py-2">
+                    <span className="text-muted-foreground font-medium flex items-center gap-1.5">
+                      <UserCheck className="w-3.5 h-3.5" />
+                      担当者
+                    </span>
+                    <span className="font-semibold text-sm text-foreground">
+                      {selectedRes.staff || '未指定'}
+                    </span>
                   </div>
                   {(selectedRes.hasBirthday || selectedRes.hasAllergy) && (
                     <div className="flex flex-wrap gap-2">
@@ -1426,6 +1712,34 @@ export function ReservationBoard({
                         </SelectContent>
                       </Select>
                     </div>
+                  </div>
+
+                  {/* 担当者 */}
+                  <div className="space-y-1.5">
+                    <Label htmlFor="edit-staff" className="text-xs font-medium text-muted-foreground">担当者</Label>
+                    <Select
+                      value={editForm.staff}
+                      onValueChange={(v) =>
+                        setEditForm({ ...editForm, staff: v ?? 'unassigned' })
+                      }
+                    >
+                      <SelectTrigger id="edit-staff" className="w-full">
+                        <SelectValue>{selectedEditStaffLabel}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="unassigned">未指定</SelectItem>
+                        {hallStaffList.map((member) => (
+                          <SelectItem key={member.id} value={member.name}>
+                            {member.name}
+                          </SelectItem>
+                        ))}
+                        {/* 過去の担当者が現在のホール一覧にいない場合のフォールバック */}
+                        {editForm.staff !== 'unassigned' &&
+                          !hallStaffList.some((m) => m.name === editForm.staff) && (
+                            <SelectItem value={editForm.staff}>{editForm.staff}</SelectItem>
+                          )}
+                      </SelectContent>
+                    </Select>
                   </div>
 
                   {/* お客様名 */}
@@ -1613,6 +1927,29 @@ export function ReservationBoard({
                       </SelectContent>
                     </Select>
                   </div>
+                </div>
+
+                {/* 担当者 */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="res-staff" className="text-xs font-medium text-muted-foreground">担当者</Label>
+                  <Select
+                    value={newForm.staff}
+                    onValueChange={(val) => {
+                      if (val) setNewForm({ ...newForm, staff: val });
+                    }}
+                  >
+                    <SelectTrigger id="res-staff" className="w-full">
+                      <SelectValue>{selectedNewStaffLabel}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unassigned">未指定</SelectItem>
+                      {hallStaffList.map((member) => (
+                        <SelectItem key={member.id} value={member.name}>
+                          {member.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 {/* お客様名 */}

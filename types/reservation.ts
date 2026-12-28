@@ -11,11 +11,13 @@ export interface Reservation {
   id: string;
   tableId: string | null;   // nullの場合は未配席
   customerName: string;
-  customerPhone?: string;   // ← 追加
+  customerPhone?: string;
   partySize: number;
   startMinutes: number;     // 営業開始からの経過分数（例: 17:00開始で18:30なら 90）
+  actualStartMinutes?: number; // ★ 追加：実際の来店開始分数（table_sessions.started_at から算出）
   durationMinutes: number;  // 滞在予定分数（例: 120）
   status: ReservationStatus;
+  staff?: string;           // ← 追加（担当者名）
   hasBirthday?: boolean;
   hasAllergy?: boolean;
   note?: string;

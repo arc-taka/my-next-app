@@ -4,11 +4,12 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { ReservationBoard } from './reservation-board'
 import { mapRowToReservation, ReservationRow } from '@/utils/reservationMapper'
-import { START_HOUR, Table } from '@/types/reservation'
+import { Table } from '@/types/reservation'
+import { HallStaff } from '@/app/table/TableActionModal' // ※共通の型ファイルに逃がしてもOKです
 import { Loader2 } from 'lucide-react'
 import { getTodayBusinessDate } from '@/utils/timeHelper'
 
-// データ取得関数 ReservationsContent（認証・ロール・テーブル・初期予約取得）
+// データ取得関数 ReservationsContent（認証・ロール・テーブル・初期予約・ホールスタッフ取得）
 async function ReservationsContent({ baseDate }: { baseDate?: string }) {
   await connection()
   const supabase = await createClient()
@@ -18,26 +19,35 @@ async function ReservationsContent({ baseDate }: { baseDate?: string }) {
   } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
+  // 自分の role と name を取得
   const { data: myProfile } = await supabase
     .from('profiles')
-    .select('role')
+    .select('name, role')
     .eq('id', user.id)
     .single()
   const isAdmin = myProfile?.role === 'admin'
+  const currentUserName = myProfile?.name ?? ''
 
   const targetDate = baseDate || getTodayBusinessDate()
 
-  // テーブル一覧と当日の予約を並列取得
-  const [{ data: tableRows }, { data: reservationRows }] = await Promise.all([
-    supabase
-      .from('restaurant_tables')
-      .select('id, name, capacity, limit_minutes')
-      .order('name', { ascending: true }),
-    supabase
-      .from('reservations')
-      .select('*')
-      .eq('reservation_date', targetDate),
-  ])
+  // テーブル一覧・当日の予約・ホール担当スタッフを並列取得
+  const [{ data: tableRows }, { data: reservationRows }, { data: hallStaffRows }] =
+    await Promise.all([
+      supabase
+        .from('restaurant_tables')
+        .select('id, name, capacity, limit_minutes')
+        .order('name', { ascending: true }),
+      supabase
+        .from('reservations')
+        .select('*, table_sessions(started_at, status)') // ← リレーション追加
+        .eq('reservation_date', targetDate),
+      supabase
+        .from('profiles')
+        .select('id, name, role')
+        .eq('position', 'ホール')
+        .order('role', { ascending: true })
+        .order('name', { ascending: true }),
+    ])
 
   const initialTables: Table[] = (tableRows ?? []).map((row) => ({
     id: row.id,
@@ -50,11 +60,15 @@ async function ReservationsContent({ baseDate }: { baseDate?: string }) {
     mapRowToReservation(row as ReservationRow)
   )
 
+  const hallStaffList: HallStaff[] = hallStaffRows ?? []
+
   return (
     <ReservationBoard
       initialTables={initialTables}
       initialReservations={initialReservations}
       initialDate={targetDate}
+      hallStaffList={hallStaffList}
+      currentUserName={currentUserName}
       isAdmin={isAdmin}
     />
   )
